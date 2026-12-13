@@ -803,6 +803,8 @@ const ICONS = {
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M20 20l-3.6-3.6",
   arrow: "M5 12h14M13 6l6 6-6 6",
   calendar: "M3 9h18M7 3v4M17 3v4M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2",
+  bell: "M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10.5 21a2 2 0 0 0 3 0",
+  link: "M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5",
   info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 11v5M12 7.5v.5",
   plus: "M12 5v14M5 12h14",
   file: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M9 15h6",
@@ -969,6 +971,91 @@ function usePalette() {
   return [open, setOpen];
 }
 
+// ---------- a saved daily report, reopened from a link (sign-in and warehouse access still apply) ----------
+function SharedReport({ wh, date, snap, onClose }) {
+  const t = snap || {};
+  const rows = t.rows || [];
+  return (
+    <div className="report">
+      <div className="toolbar">
+        <button className="ghost2" onClick={onClose}><Ic n="back" s={14} /> Back</button>
+        <div className="title" style={{ fontSize: 14 }}>Daily report · {wh} · {fmtDate(date)}</div>
+        <span className="livepill lock"><Ic n="lock" s={12} /> Locked day</span>
+        <div className="spacer" />
+        <span className="dim" style={{ fontSize: 11.5 }}>
+          Generated {t.at ? new Date(t.at).toLocaleString("en-IN") : "—"}{t.by ? ` by ${String(t.by).split("@")[0]}` : ""}
+        </span>
+        <button className="ghost2" onClick={() => {
+          const url = `${window.location.origin}${window.location.pathname}#report=${encodeURIComponent(wh)}|${date}`;
+          navigator.clipboard?.writeText(url).then(
+            () => toastOk("Link copied — the person opening it must sign in and have access to this warehouse"),
+            () => toastErr("Couldn't copy the link"));
+        }}><Ic n="link" s={14} /> Copy link</button>
+      </div>
+      <div className="rcards">
+        <div className="rcard"><div className="rl">Opening value</div><div className="rv">{inr(t.openCost || 0)}</div></div>
+        <div className="rcard"><div className="rl">Closing value</div><div className="rv">{inr(t.closeCost || 0)}</div></div>
+        <div className="rcard"><div className="rl">Counted</div><div className="rv">{t.counted || 0}</div></div>
+        <div className="rcard"><div className="rl">Differences</div><div className={"rv " + (t.diffCount ? "exctxt" : "")}>{t.diffCount || 0}</div></div>
+        <div className="rcard"><div className="rl">Negative</div><div className={"rv " + (t.negCount ? "negtxt" : "")}>{t.negCount || 0}</div></div>
+      </div>
+      <div className="gridwrap">
+        <table className="grid">
+          <thead><tr>
+            <th className="stick code">Code</th><th className="stick desc">Product</th><th className="num">Open</th>
+            {MOVES.map((m) => <th key={m.key} className="num" style={{ color: m.color }}>{m.label}</th>)}
+            <th className="num closing">Close</th><th className="num">Physical</th><th className="num">Diff</th><th className="num">Value</th>
+          </tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.code} className={r.close < 0 ? "rneg" : ""}>
+                <td className="stick code mono">{r.code}</td>
+                <td className="stick desc">{r.desc}</td>
+                <td className="num dim">{r.open}</td>
+                {MOVES.map((m) => <td key={m.key} className="num dim">{r.mv?.[m.key] || ""}</td>)}
+                <td className={"num closing" + (r.close < 0 ? " negtxt" : "")}>{r.close}</td>
+                <td className="num">{r.phys === null || r.phys === undefined ? "–" : r.phys}</td>
+                <td className={"num " + (r.diff === null || r.diff === undefined ? "dim" : r.diff < 0 ? "negtxt" : r.diff > 0 ? "exctxt" : "oktxt")}>
+                  {r.diff === null || r.diff === undefined ? "" : r.diff === 0 ? "✓" : (r.diff > 0 ? "+" : "") + r.diff}
+                </td>
+                <td className="num">{inr(r.val || 0)}</td>
+              </tr>
+            ))}
+            {rows.length === 0 && <tr><td colSpan={12} className="dim" style={{ padding: 16 }}>This report has no stored lines — it was generated before snapshots were kept. Reopen and regenerate the day to store one.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// ---------- notification bell ----------
+function Notifications({ items }) {
+  const [open, setOpen] = useState(false);
+  const n = items.length;
+  return (
+    <div style={{ position: "relative" }}>
+      <button className="ghost icon" onClick={() => setOpen((v) => !v)} title="Notifications" style={{ position: "relative" }}>
+        <Ic n="bell" s={15} />
+        {n > 0 && <span className="notedot">{n > 9 ? "9+" : n}</span>}
+      </button>
+      {open && <>
+        <div className="hfback" onClick={() => setOpen(false)} />
+        <div className="notepop">
+          <div className="panelhead">Notifications {n > 0 && <span className="tag">{n}</span>}</div>
+          {n === 0 && <div className="emptyrail">Nothing needs you right now.</div>}
+          {items.map((it, i) => (
+            <button key={i} className="alert" onClick={() => { it.run?.(); setOpen(false); }}>
+              <span className="ab" style={{ background: it.tone === "bad" ? "#b3261e" : it.tone === "warn" ? "#e0a21a" : "#157a4e" }} />
+              <span><b>{it.title}</b><span className="as" style={{ display: "block" }}>{it.body}</span></span>
+            </button>
+          ))}
+        </div>
+      </>}
+    </div>
+  );
+}
+
 // ---------- icon rail: modules + sign-out ----------
 function Rail({ items, onSignOut, email }) {
   return (
@@ -1009,6 +1096,8 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
   const [company, setCompany] = useState(COMPANY_DEFAULT);
   const [palOpen, setPalOpen] = usePalette();
   const [onlyNeg, setOnlyNeg] = useState(false);   // guardrail filter: only rows closing negative
+  const [shared, setShared] = useState(null);      // {wh, date, snap} when opened from a #report= link
+  const [reportList, setReportList] = useState([]); // saved reports for this warehouse
   const [impact, setImpact] = useState(null);      // stock position after posting {warehouse,date,rows}
   const [impactBusy, setImpactBusy] = useState(false);
   const [coForm, setCoForm] = useState(null);
@@ -2751,6 +2840,52 @@ export default function App() {
     setSaving(false);
   };
 
+  // saved reports for this warehouse (newest first)
+  useEffect(() => {
+    if (!wh) return;
+    let alive = true;
+    (async () => {
+      try {
+        const got = await kvGetRange(reportKey(wh, "0000-00-00"), reportKey(wh, "9999-99-99"));
+        if (!alive) return;
+        setReportList(got.map((r) => ({ date: r.key.slice(-10), ...(r.value || {}) })).sort((a, b) => (a.date < b.date ? 1 : -1)));
+      } catch { /* the list is a convenience; ignore failures */ }
+    })();
+    return () => { alive = false; };
+  }, [wh, reported]);
+
+  // open a report that someone shared as a link
+  const openShared = async (w, d) => {
+    if (!allowedWh.includes(w)) { toastErr(`You don't have access to ${w}.`); return; }
+    try {
+      const snap = await kvGet(reportKey(w, d));
+      if (!snap) { toastErr(`No report has been generated for ${w} on ${fmtDate(d)}.`); return; }
+      setShared({ wh: w, date: d, snap });
+    } catch (e) { toastErr("Couldn't open that report: " + (e.message || e)); }
+  };
+  useEffect(() => {
+    const read = () => {
+      const m = /#report=([^|]+)\|(\d{4}-\d{2}-\d{2})/.exec(window.location.hash || "");
+      if (m) openShared(decodeURIComponent(m[1]), m[2]);
+    };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, [allowedWh.join("|")]);
+
+  // ---- notifications ----
+  const notifications = useMemo(() => {
+    const out = [];
+    if (prevBlocked) out.push({ tone: "bad", title: `Report missing for ${fmtDate(prevDate)}`, body: `${wh} can't move on until that day's report is generated.`, run: () => setDate(prevDate) });
+    if (locked && !reported) out.push({ tone: "warn", title: `${fmtDate(date)} is locked but has no report`, body: "Generate it to close the day properly.", run: () => setTab("report") });
+    const neg = (products || []).filter((p) => closingPcs(p.code) < 0).length;
+    if (neg) out.push({ tone: "bad", title: `${neg} item${neg > 1 ? "s" : ""} closing negative`, body: `In ${wh} on ${fmtDate(date)}.`, run: () => { setTab("entry"); setOnlyNeg(true); setShowZero(true); } });
+    const diffs = (products || []).filter((p) => { const ct = counts[p.code]; if (!ct) return false; return toPcs(ct.c, ct.b, ct.p, p.pcsCase, p.pcsOuter) !== closingPcs(p.code); }).length;
+    if (diffs) out.push({ tone: "warn", title: `${diffs} count difference${diffs > 1 ? "s" : ""}`, body: "Physical count doesn't match the system.", run: () => setTab("stocktake") });
+    if (isAdmin && reported && locked) out.push({ tone: "ok", title: `${fmtDate(date)} closed`, body: `Closing value ${inr(totals.closeCost)} · ${(products || []).length} products.`, run: () => setTab("report") });
+    return out;
+  }, [prevBlocked, prevDate, locked, reported, products, closingPcs, counts, wh, date, isAdmin, totals]);
+
   // ---- shared MRP column filter (Excel-style, used on every product table) ----
   const [mrpSel, setMrpSel] = useState(null);        // array of MRP strings, or null = all
   const [openMrpCol, setOpenMrpCol] = useState(null);
@@ -3187,7 +3322,23 @@ export default function App() {
       }
 
       doc.save(`Anchor_${wh.replace(/[^\w]+/g, "_")}_${date}.pdf`);
-      await kvSet(reportKey(wh, date), { by: myEmail, at: new Date().toISOString() });
+      // snapshot the figures with the stamp, so the report can be reopened and shared in-app
+      const snapRows = (products || []).map((p) => {
+        const cl = closingPcs(p.code), ct = counts[p.code];
+        const phys = ct ? toPcs(ct.c, ct.b, ct.p, p.pcsCase, p.pcsOuter) : null;
+        const cost = skuPricing(p.mrp, config.perSku[p.code] || {}, config.ourMargin).cost;
+        const mv = moves[p.code] || {};
+        const mvPcs = {}; MOVES.forEach((m) => { const c = mv[m.key]; mvPcs[m.key] = c ? toPcs(c.c, c.b, c.p, p.pcsCase, p.pcsOuter) : 0; });
+        return { code: p.code, desc: p.desc, mrp: p.mrp, open: openPcs(p.code), mv: mvPcs, close: cl, phys, diff: phys === null ? null : phys - cl, val: cl * cost };
+      }).filter((r) => r.open || r.close || Object.values(r.mv).some(Boolean));
+      await kvSet(reportKey(wh, date), {
+        by: myEmail, at: new Date().toISOString(),
+        openCost: totals.openCost, closeCost: totals.closeCost, mvTot: totals.mvTot,
+        negCount: snapRows.filter((r) => r.close < 0).length,
+        diffCount: snapRows.filter((r) => r.diff !== null && r.diff !== 0).length,
+        counted: snapRows.filter((r) => r.phys !== null).length,
+        rows: snapRows,
+      });
       setReported(true);
       setPromptReport(false);
       setDbError(null);
@@ -3379,12 +3530,18 @@ export default function App() {
           <button className="palhintbtn" onClick={() => setPalOpen(true)} title="Search anything">
             <Ic n="search" s={14} /> Search<span className="palkbd">{isMac ? "⌘K" : "Ctrl K"}</span>
           </button>
+          <Notifications items={notifications} />
           <PasswordButton email={myEmail} />
         </div>
       </div>
 
+      {shared && (
+        <SharedReport wh={shared.wh} date={shared.date} snap={shared.snap}
+          onClose={() => { setShared(null); if (window.location.hash) window.history.replaceState(null, "", window.location.pathname); }} />
+      )}
+
       {/* ===== tabs ===== */}
-      <div className="tabs">
+      <div className="tabs" style={shared ? { display: "none" } : undefined}>
         <button className={tab === "dashboard" ? "tab on" : "tab"} onClick={() => setTab("dashboard")}>Dashboard</button>
         <button className={tab === "entry" ? "tab on" : "tab"} onClick={() => setTab("entry")}>Daily Entry</button>
         <button className={tab === "stocktake" ? "tab on" : "tab"} onClick={() => setTab("stocktake")}>Stock Take</button>
@@ -3412,13 +3569,13 @@ export default function App() {
         {tab === "config" && <span className="saved" style={{ padding: "8px 0" }}>changes save automatically</span>}
       </div>
 
-      {prevBlocked && (tab === "entry" || tab === "stocktake") && (
+      {!shared && prevBlocked && (tab === "entry" || tab === "stocktake") && (
         <div className="blockbar">
           <span><Ic n="warn" s={14} /> The daily report for <b>{fmtDate(prevDate)}</b> hasn't been generated yet. Generate it before working on {fmtDate(date)}.</span>
           <button className="ghost2" onClick={() => setDate(prevDate)}>Go to {fmtDate(prevDate)} →</button>
         </div>
       )}
-      {promptReport && locked && !reported && (tab === "entry" || tab === "stocktake") && (
+      {!shared && promptReport && locked && !reported && (tab === "entry" || tab === "stocktake") && (
         <div className="promptbar">
           <span>✓ Day saved & locked. Generate the daily PDF report to complete the day.</span>
           <button className="save" onClick={generateReport} disabled={genning}>{genning ? "Generating…" : <><Ic n="file" s={14} /> Generate report</>}</button>
@@ -3426,7 +3583,7 @@ export default function App() {
       )}
 
       {/* ===== dashboard ===== */}
-      {tab === "dashboard" && (() => {
+      {!shared && tab === "dashboard" && (() => {
         const consolidated = dashWh === "ALL";
         const sum = (f) => (dash || []).reduce((a, x) => a + x[f], 0);
         const mvSum = (k) => (dash || []).reduce((a, x) => a + x.mvTot[k], 0);
@@ -3498,7 +3655,7 @@ export default function App() {
       })()}
 
       {/* ===== monthly report ===== */}
-      {tab === "monthly" && (
+      {!shared && tab === "monthly" && (
         <div className="report">
           <div className="toolbar" style={{ paddingBottom: 4 }}>
             <div className="ptitle" style={{ margin: 0, fontSize: 13, color: "#2a2018", fontWeight: 600 }}>
@@ -3606,7 +3763,7 @@ export default function App() {
       )}
 
       {/* ===== P&L statement ===== */}
-      {tab === "pl" && (
+      {!shared && tab === "pl" && (
         <div className="report">
           <div className="toolbar" style={{ paddingBottom: 4 }}>
             <div className="ptitle" style={{ margin: 0, fontSize: 13, color: "#2a2018", fontWeight: 600 }}>
@@ -3748,7 +3905,7 @@ export default function App() {
       )}
 
       {/* ===== entry ===== */}
-      {tab === "entry" && (
+      {!shared && tab === "entry" && (
         <>
           <div className="toolbar">
             <input className="search" placeholder="Search product or code…" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -3847,7 +4004,7 @@ export default function App() {
       )}
 
       {/* ===== stock take ===== */}
-      {tab === "stocktake" && (
+      {!shared && tab === "stocktake" && (
         <>
           <div className="rcards">
             <div className="rcard"><div className="rl">Counted</div><div className="rv">{stTotals.counted}<span className="rsub"> / {(products || []).length}</span></div></div>
@@ -3950,7 +4107,7 @@ export default function App() {
       )}
 
       {/* ===== configuration ===== */}
-      {tab === "config" && (
+      {!shared && tab === "config" && (
         <>
           <div className="toolbar">
             <input className="search" placeholder="Search product or code…" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -4100,7 +4257,7 @@ export default function App() {
       )}
 
       {/* ===== report ===== */}
-      {tab === "report" && (
+      {!shared && tab === "report" && (
         <div className="report">
           <div className="toolbar" style={{ paddingBottom: 4 }}>
             <input className="search" placeholder="Search product or code…" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -4221,6 +4378,23 @@ export default function App() {
                     </button>
                   ))}
               {attention.length > 12 && <div className="emptyrail">+ {attention.length - 12} more</div>}
+            </div>
+
+            <div className="panel">
+              <div className="panelhead">Saved reports {reportList.length > 0 && <span className="tag">{reportList.length}</span>}</div>
+              {reportList.length === 0
+                ? <div className="emptyrail">No reports generated for {wh} yet. Lock a day and generate one — it is then shareable with anyone who can sign in and has access to this warehouse.</div>
+                : reportList.slice(0, 6).map((r) => (
+                    <button key={r.date} className="reportrow" onClick={() => openShared(wh, r.date)}>
+                      <Ic n="file" s={14} />
+                      <span style={{ flex: 1 }}>{fmtDate(r.date)}
+                        <span className="as" style={{ display: "block", color: "var(--ink-4)", fontSize: 11 }}>
+                          {r.closeCost != null ? inr(r.closeCost) : "no snapshot"}{r.negCount ? ` · ${r.negCount} negative` : ""}{r.diffCount ? ` · ${r.diffCount} diff` : ""}
+                        </span>
+                      </span>
+                      <Ic n="arrow" s={13} />
+                    </button>
+                  ))}
             </div>
 
             <div className="panel">
@@ -4502,6 +4676,12 @@ const CSS = `
 .gx{opacity:.8;font-weight:400}
 .lineflag{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:600;color:var(--bad);white-space:nowrap}
 .lineflag.warn{color:var(--warn)}
+
+.notedot{position:absolute;top:-5px;right:-5px;background:var(--bad);color:#fff;font-size:9.5px;font-weight:600;min-width:15px;height:15px;border-radius:999px;display:grid;place-items:center;padding:0 3px;border:1.5px solid var(--surf)}
+.notepop{position:absolute;top:calc(100% + 6px);right:0;z-index:60;background:var(--surf);border:1px solid var(--line-2);border-radius:var(--r);box-shadow:var(--sh-lg);width:320px;overflow:hidden}
+.reportrow{display:flex;align-items:center;gap:10px;padding:9px 13px;border-bottom:1px solid var(--line-3);font-size:12.5px;width:100%;background:none;border-left:none;border-right:none;border-top:none;text-align:left}
+.reportrow:hover{background:var(--surf-2)}
+.reportrow:last-child{border-bottom:none}
 
 /* ================= command palette ================= */
 .palovl{align-items:flex-start;padding-top:12vh}
