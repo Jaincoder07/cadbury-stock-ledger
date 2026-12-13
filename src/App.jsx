@@ -277,17 +277,17 @@ function Login() {
     <div className="wrap" style={{ display: "grid", placeItems: "center", minHeight: "100vh" }}>
       <style>{CSS}</style>
       <form className="loginbox" onSubmit={go}>
-        <div className="logo" style={{ margin: "0 auto 10px" }} aria-label="Anchor">⚓</div>
-        <div className="title" style={{ textAlign: "center", color: "#2a2018" }}>ANCHOR</div>
-        <div className="sub" style={{ textAlign: "center", color: "#6b5a45", marginBottom: 4 }}>Stock &amp; Inventory · Kwality Ventures</div>
-        <div className="sub" style={{ textAlign: "center", color: "#6b5a45", marginBottom: 18 }}>Sign in to continue</div>
+        <div className="logo" style={{ margin: "0 auto 12px", width: 48, height: 48, borderRadius: 14 }} aria-label="Anchor"><Ic n="anchor" s={24} /></div>
+        <div className="title" style={{ textAlign: "center", fontSize: 21 }}>Anchor</div>
+        <div className="sub" style={{ textAlign: "center", marginBottom: 2 }}>Stock &amp; inventory · Kwality Ventures</div>
+        <div className="sub" style={{ textAlign: "center", marginBottom: 20 }}>Sign in to continue</div>
         <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus /></label>
         <label>Password<input type="password" value={pw} onChange={(e) => setPw(e.target.value)} /></label>
         {err && <div className="aperr">{err}</div>}
         <button className="save" type="submit" disabled={busy || !email || !pw} style={{ width: "100%", marginTop: 14, padding: "11px" }}>
-          {busy ? "Signing in…" : "Sign In"}
+          {busy ? "Signing in…" : "Sign in"}
         </button>
-        <div className="sub" style={{ textAlign: "center", color: "#9a8a72", marginTop: 14 }}>
+        <div className="sub" style={{ textAlign: "center", marginTop: 16 }}>
           No account? Ask your administrator.
         </div>
         <div className="credit" style={{ marginTop: 16 }}>An app by Jain Ankit and Co, Chartered Accountants</div>
@@ -414,7 +414,7 @@ function UploadOpeningPanel({ products, wh, onApply, onClose }) {
           opening stock set for {Object.keys(preview.open).length} products in <b>{wh}</b> as on {asOn}.
           {Object.keys(preview.cfgUpdates).length > 0 && <> Margins set for {Object.keys(preview.cfgUpdates).length} products.</>}
           {preview.skipped.length > 0 && (
-            <div className="aperr">⚠ {preview.skipped.length} rows skipped (missing product/MRP/Box-Case/Pcs-Box): {preview.skipped.slice(0, 12).join(", ")}{preview.skipped.length > 12 ? "…" : ""}</div>
+            <div className="aperr"><Ic n="warn" s={14} /> {preview.skipped.length} rows skipped (missing product/MRP/Box-Case/Pcs-Box): {preview.skipped.slice(0, 12).join(", ")}{preview.skipped.length > 12 ? "…" : ""}</div>
           )}
         </div>
       )}
@@ -588,8 +588,8 @@ function AddProductPanel({ products, onAdd, onClose }) {
         <button className="save" onClick={submit}>Add Product</button>
         <button className="ghost2" onClick={onClose}>Cancel</button>
       </div>
-      {dupCode && <div className="aperr">⚠ Code "{codeTrim}" is already taken.</div>}
-      {!dupCode && dupDesc && <div className="apwarn">⚠ Same description + MRP exists as code {dupDesc.code} — possible duplicate.</div>}
+      {dupCode && <div className="aperr"><Ic n="warn" s={14} /> Code "{codeTrim}" is already taken.</div>}
+      {!dupCode && dupDesc && <div className="apwarn"><Ic n="warn" s={14} /> Same description + MRP exists as code {dupDesc.code} — possible duplicate.</div>}
       {err && <div className="aperr">{err}</div>}
     </div>
   );
@@ -709,24 +709,53 @@ function ModulePicker({ onPick }) {
     <div className="wrap" style={{ display: "grid", placeItems: "center", minHeight: "100vh" }}>
       <style>{CSS}</style>
       <div style={{ textAlign: "center" }}>
-        <div className="logo" style={{ margin: "0 auto 10px" }} aria-label="Anchor">⚓</div>
-        <div className="title" style={{ color: "#2a2018" }}>ANCHOR</div>
-        <div className="sub" style={{ color: "#6b5a45", marginBottom: 22 }}>Choose a module</div>
+        <div className="logo" style={{ margin: "0 auto 10px" }} aria-label="Anchor"><Ic n="anchor" s={20} /></div>
+        <div className="title" style={{ fontSize: 21 }}>Anchor</div>
+        <div className="sub" style={{ marginBottom: 24 }}>Choose a module</div>
         <div style={{ display: "flex", gap: 16, justifyContent: "center", flexWrap: "wrap" }}>
           <button className="modcard" onClick={() => onPick("ledger")}>
-            <div className="modicon">📦</div>
-            <div className="modname">Stock Ledger</div>
+            <div className="modicon"><Ic n="box" s={30} /></div>
+            <div className="modname">Stock ledger</div>
             <div className="modsub">Daily entry, stock take, reports & dashboard</div>
           </button>
           <button className="modcard" onClick={() => onPick("invoicing")}>
-            <div className="modicon">🧾</div>
-            <div className="modname">Wholesale Invoicing</div>
+            <div className="modicon"><Ic n="invoice" s={30} /></div>
+            <div className="modname">Wholesale invoicing</div>
             <div className="modsub">Create wholesale invoices & post stock-out</div>
           </button>
         </div>
         <div className="credit" style={{ marginTop: 24 }}>An app by Jain Ankit and Co, Chartered Accountants</div>
       </div>
     </div>
+  );
+}
+
+// ---------- inline icon set (stroke icons, inherit currentColor) ----------
+const ICONS = {
+  anchor: "M12 7v13M12 7a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5M5 13H3a9 9 0 0 0 18 0h-2",
+  invoice: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3",
+  eye: "M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6",
+  trash: "M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3",
+  lock: "M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4",
+  clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 7v5l3 2",
+  warn: "M12 3 2 20h20zM12 9v5M12 17.5v.5",
+  download: "M12 3v12M7 11l5 5 5-5M4 20h16",
+  power: "M12 3v9M7.5 6.5a7 7 0 1 0 9 0",
+  swap: "M4 8h14l-3-3M20 16H6l3 3",
+  pencil: "M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z",
+  refresh: "M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4",
+  box: "M3 8 12 3l9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v10",
+  chart: "M4 20V10M10 20V4M16 20v-7M22 20H2",
+  rupee: "M7 4h10M7 8h10M16 4c0 4-3.5 5-7 5l7 11H7",
+};
+function Ic({ n, s = 16, style }) {
+  const d = ICONS[n]; if (!d) return null;
+  return (
+    <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+      style={{ verticalAlign: "-3px", flex: "none", ...style }}>
+      <path d={d} />
+    </svg>
   );
 }
 
@@ -1245,18 +1274,18 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
   return (
     <div className="wrap">
       <style>{CSS}</style>
-      {dbErr && <div className="dberr">⚠ {dbErr}</div>}
+      {dbErr && <div className="dberr"><Ic n="warn" s={14} /> {dbErr}</div>}
       <div className="topbar">
         <div className="brand">
-          <div className="logo" aria-label="Anchor">⚓</div>
-          <div><div className="title">ANCHOR · INVOICING</div><div className="sub">Kwality Ventures · Wholesale</div></div>
+          <div className="logo" aria-label="Anchor"><Ic n="anchor" s={20} /></div>
+          <div><div className="title">Anchor · Invoicing</div><div className="sub">Kwality Ventures · Wholesale</div></div>
         </div>
         <div className="controls">
           <select className="whsel" value={wh} onChange={(e) => setWh(e.target.value)} title="Warehouse">{allowedWh.map((w) => <option key={w}>{w}</option>)}</select>
           <span className="sep" />
-          <button className="ghost" onClick={onSwitchModule}>⇄ Modules</button>
+          <button className="ghost" onClick={onSwitchModule}><Ic n="swap" /> Modules</button>
           <PasswordButton email={myEmail} />
-          <button className="ghost" onClick={signOut}>{myEmail.split("@")[0]} ⏻</button>
+          <button className="ghost" onClick={signOut}>{myEmail.split("@")[0]} <Ic n="power" s={14} /></button>
         </div>
       </div>
 
@@ -1270,17 +1299,17 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
         <div className="report">
           <div className="toolbar">
             <button className="ghost2" onClick={() => setEditing(null)}>← Back</button>
-            <div className="ptitle" style={{ margin: 0, fontSize: 14, color: "#2a2018", fontWeight: 700 }}>{editing.no} <span className="dim" style={{ fontWeight: 400 }}>· {editing.kind === "so" ? "Sales Order" : editing.kind === "return" ? "Return" : "Invoice"}</span></div>
+            <div className="ptitle" style={{ margin: 0, fontSize: 14, color: "#2a2018", fontWeight: 600 }}>{editing.no} <span className="dim" style={{ fontWeight: 400 }}>· {editing.kind === "so" ? "Sales Order" : editing.kind === "return" ? "Return" : "Invoice"}</span></div>
             {editing.kind === "return"
               ? (editing.approved
                   ? <span className="oktxt" style={{ fontSize: 12 }}>✓ approved by {String(editing.approved.by || "").split("@")[0]}</span>
-                  : <span className="exctxt" style={{ fontSize: 12 }}>⏳ pending approval{editing.by ? ` · raised by ${String(editing.by).split("@")[0]}` : ""}</span>)
+                  : <span className="exctxt" style={{ fontSize: 12 }}><Ic n="clock" s={13} /> pending approval{editing.by ? ` · raised by ${String(editing.by).split("@")[0]}` : ""}</span>)
               : (editing.posted && <span className="oktxt" style={{ fontSize: 12 }}>✓ posted ({fmtDate(editing.date)})</span>)}
             {editing.kind === "invoice" && (() => { const paid = paidFor(editing.id); const bal = docTotal(editing) - paid; return <span style={{ fontSize: 12, color: "#5b4a3a" }}>Paid <b>{inr(paid)}</b> · Balance <b className={bal <= 0.01 ? "oktxt" : "exctxt"}>{inr(bal)}</b></span>; })()}
             <div className="spacer" />
-            <button className="ghost2" onClick={() => openPreview(editing, editing.kind)}>👁 View</button>
-            <button className="ghost2" onClick={() => docPDF(editing, "", editing.kind === "so" ? "SO" : editing.kind === "return" ? "CreditNote" : "Invoice", editing.kind !== "so", editing.kind)}>⬇ PDF</button>
-            {isAdmin && <button className="unct del" onClick={() => editing.kind === "so" ? deleteSO(editing) : editing.kind === "return" ? deleteCnote(editing) : deleteInvoice(editing)}>🗑 Delete</button>}
+            <button className="ghost2" onClick={() => openPreview(editing, editing.kind)}><Ic n="eye" s={14} /> View</button>
+            <button className="ghost2" onClick={() => docPDF(editing, "", editing.kind === "so" ? "SO" : editing.kind === "return" ? "CreditNote" : "Invoice", editing.kind !== "so", editing.kind)}><Ic n="download" /> PDF</button>
+            {isAdmin && <button className="unct del" onClick={() => editing.kind === "so" ? deleteSO(editing) : editing.kind === "return" ? deleteCnote(editing) : deleteInvoice(editing)}><Ic n="trash" s={14} /> Delete</button>}
           </div>
           {LineEditor(editing.kind !== "so")}
           <div className="footbar">
@@ -1331,14 +1360,14 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
           {editing.kind === "invoice" && editing.posted && (
             <div className="report" style={{ marginTop: 14 }}>
               <div className="toolbar">
-                <div className="ptitle" style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#2a2018" }}>
+                <div className="ptitle" style={{ margin: 0, fontSize: 13, fontWeight: 600, color: "#2a2018" }}>
                   Stock position after posting — {impact?.warehouse || editing.warehouse} · {fmtDate(editing.date)}
                 </div>
                 <div className="spacer" />
                 <span className="dim" style={{ fontSize: 12, marginRight: 10 }}>
                   Posted {new Date(editing.posted.at).toLocaleString("en-IN")}{editing.posted.by ? ` by ${String(editing.posted.by).split("@")[0]}` : ""}
                 </span>
-                <button className="ghost2" onClick={() => loadImpact(editing)} disabled={impactBusy}>{impactBusy ? "…" : "↻ Refresh"}</button>
+                <button className="ghost2" onClick={() => loadImpact(editing)} disabled={impactBusy}>{impactBusy ? "…" : <><Ic n="refresh" s={14} /> Refresh</>}</button>
               </div>
               <div className="gridwrap" style={{ maxHeight: "none" }}>
                 <table className="grid">
@@ -1358,10 +1387,10 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
                           <td className="num mono">{r.open.c}·{r.open.b}·{r.open.p}</td>
                           <td className="num">{cbpPcs(r.open, r.pr)}</td>
                           {MOVES.map((m) => { const cell = r.row[m.key]; const has = cell && (cell.c || cell.b || cell.p);
-                            return <td key={m.key} className="num mono" style={has ? { color: m.color, fontWeight: 700 } : { opacity: 0.35 }}>
+                            return <td key={m.key} className="num mono" style={has ? { color: m.color, fontWeight: 600 } : { opacity: 0.35 }}>
                               {has ? `${cell.c || 0}·${cell.b || 0}·${cell.p || 0}` : "—"}</td>; })}
-                          <td className="num mono" style={{ fontWeight: 700 }}>{r.closing.c}·{r.closing.b}·{r.closing.p}</td>
-                          <td className={"num " + (clPcs < 0 ? "negtxt" : "")} style={{ fontWeight: 700 }}>{clPcs}</td>
+                          <td className="num mono" style={{ fontWeight: 600 }}>{r.closing.c}·{r.closing.b}·{r.closing.p}</td>
+                          <td className={"num " + (clPcs < 0 ? "negtxt" : "")} style={{ fontWeight: 600 }}>{clPcs}</td>
                         </tr>
                       );
                     })}
@@ -1371,7 +1400,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
                 </table>
               </div>
               {(impact?.rows || []).some((r) => cbpPcs(r.closing, r.pr) < 0) && (
-                <div className="aperr" style={{ margin: "10px 18px" }}>⚠ One or more items close negative on this day — check the opening stock or the quantities billed.</div>
+                <div className="aperr" style={{ margin: "10px 18px" }}><Ic n="warn" s={14} /> One or more items close negative on this day — check the opening stock or the quantities billed.</div>
               )}
               <div className="hint">Same figures as the Stock Report for {fmtDate(editing.date)}. This invoice sits in the <b>Wholesale</b> column.</div>
             </div>
@@ -1381,7 +1410,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
 
       {!editing && view === "invoices" && (
         <div className="report">
-          <div className="toolbar"><div className="ptitle" style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#2a2018" }}>Invoices — {wh}</div><div className="spacer" />{!ro && <button className="save" onClick={newInvoice}>＋ New Invoice</button>}</div>
+          <div className="toolbar"><div className="ptitle" style={{ margin: 0, fontSize: 13, fontWeight: 600, color: "#2a2018" }}>Invoices — {wh}</div><div className="spacer" />{!ro && <button className="save" onClick={newInvoice}>＋ New Invoice</button>}</div>
           <ListTable rows={invoices} cols={["No.", "Party", "Date", "Total", "Paid", "Balance", "Status"]}
             render={(inv) => { const paid = paidFor(inv.id); const bal = docTotal(inv) - paid; return [
               inv.no, partyName(inv.partyId), fmtDate(inv.date), inr(docTotal(inv)), inr(paid),
@@ -1392,7 +1421,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
       )}
       {!editing && view === "so" && (
         <div className="report">
-          <div className="toolbar"><div className="ptitle" style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#2a2018" }}>Sales Orders — {wh}</div><div className="spacer" />{!ro && <button className="save" onClick={newSO}>＋ New Sales Order</button>}</div>
+          <div className="toolbar"><div className="ptitle" style={{ margin: 0, fontSize: 13, fontWeight: 600, color: "#2a2018" }}>Sales Orders — {wh}</div><div className="spacer" />{!ro && <button className="save" onClick={newSO}>＋ New Sales Order</button>}</div>
           <ListTable rows={sos} cols={["No.", "Party", "Date", "Items", "Value", "Status"]}
             render={(so) => [so.no, partyName(so.partyId), fmtDate(so.date), so.items.length, inr(docTotal(so)), (() => { const li = invOfSO(so); return li ? <span className="oktxt">invoiced · {li.no}</span> : <span className="dim">open</span>; })()]}
             onOpen={(so) => openDoc("so", so)} onView={(so) => openPreview(so, "so")} onPDF={(so) => docPDF(so, "", "SO", false, "so")} />
@@ -1400,7 +1429,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
       )}
       {!editing && view === "payments" && (
         <div className="report">
-          <div className="toolbar"><div className="ptitle" style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#2a2018" }}>Payments Received</div><div className="spacer" />{!ro && <button className="save" onClick={() => { setPayForm({ id: "pay_" + Date.now(), date: todayStr(), partyId: "", invoiceId: "", amount: "", mode: "Cash", note: "" }); setPayPending([]); }}>＋ Record Payment</button>}</div>
+          <div className="toolbar"><div className="ptitle" style={{ margin: 0, fontSize: 13, fontWeight: 600, color: "#2a2018" }}>Payments Received</div><div className="spacer" />{!ro && <button className="save" onClick={() => { setPayForm({ id: "pay_" + Date.now(), date: todayStr(), partyId: "", invoiceId: "", amount: "", mode: "Cash", note: "" }); setPayPending([]); }}>＋ Record Payment</button>}</div>
           {payForm && (
             <div className="addpanel"><div className="aprow">
               <label>Date<input type="date" value={payForm.date} onChange={(e) => setPayForm({ ...payForm, date: e.target.value })} style={{ width: 140 }} /></label>
@@ -1432,7 +1461,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
       )}
       {!editing && view === "credit" && (
         <div className="report">
-          <div className="toolbar"><div className="ptitle" style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#2a2018" }}>Credit Notes & Returns</div><div className="spacer" />
+          <div className="toolbar"><div className="ptitle" style={{ margin: 0, fontSize: 13, fontWeight: 600, color: "#2a2018" }}>Credit Notes & Returns</div><div className="spacer" />
             {!ro && <button className="save" onClick={newReturn}>＋ New Credit Note</button>}
           </div>
           <div className="hint" style={{ paddingTop: 0 }}>
@@ -1442,7 +1471,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
             render={(x) => [x.no, partyName(x.partyId), fmtDate(x.date), (x.by || "office").split("@")[0], (x.items || []).length,
               inr(x.items ? docTotal(x) : (x.amount || 0)),
               x.restock ? <span className="oktxt">added back</span> : <span className="dim">no change</span>,
-              x.approved ? <span className="oktxt">✓ approved</span> : <span className="exctxt">⏳ pending</span>]}
+              x.approved ? <span className="oktxt">✓ approved</span> : <span className="exctxt"><Ic n="clock" s={13} /> pending</span>]}
             onOpen={(x) => openDoc("return", { ...x, items: x.items || [] })} onView={(x) => openPreview(x, "return")}
             onPDF={(x) => docPDF(x, "", "CreditNote", true, "return")} onDelete={isAdmin ? deleteCnote : null} />
         </div>
@@ -1450,7 +1479,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
       {!editing && view === "ledger" && (
         <div className="report">
           <div className="toolbar">
-            <div className="ptitle" style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#2a2018" }}>Party Ledger</div>
+            <div className="ptitle" style={{ margin: 0, fontSize: 13, fontWeight: 600, color: "#2a2018" }}>Party Ledger</div>
             <select value={ledgerParty} onChange={(e) => { setLedgerParty(e.target.value); setLedgerRows(null); if (e.target.value) buildLedger(e.target.value); }} style={{ padding: "7px 10px", borderRadius: 7, border: "1px solid #d2c2a8", background: "#fff", fontSize: 13, minWidth: 220 }}>
               <option value="">— select party —</option>{parties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
@@ -1482,7 +1511,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
       )}
       {!editing && view === "parties" && (
         <div className="report">
-          <div className="toolbar"><div className="ptitle" style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#2a2018" }}>Wholesalers / Parties</div><div className="spacer" />{!ro && <button className="save" onClick={() => setPartyForm({ id: "pty_" + Date.now(), name: "", gstin: "", addr: "", city: "", state: "", stateCode: "", pin: "", phone: "", email: "", opening: "" })}>＋ Add Party</button>}</div>
+          <div className="toolbar"><div className="ptitle" style={{ margin: 0, fontSize: 13, fontWeight: 600, color: "#2a2018" }}>Wholesalers / Parties</div><div className="spacer" />{!ro && <button className="save" onClick={() => setPartyForm({ id: "pty_" + Date.now(), name: "", gstin: "", addr: "", city: "", state: "", stateCode: "", pin: "", phone: "", email: "", opening: "" })}>＋ Add Party</button>}</div>
           {partyForm && (
             <div className="addpanel">
               <div className="aprow">
@@ -1524,8 +1553,8 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
 
       {!editing && view === "settings" && isAdmin && (
         <div className="report">
-          <div className="toolbar"><div className="ptitle" style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#2a2018" }}>Firm details on the tax invoice</div><div className="spacer" />
-            {!coForm ? <button className="save" onClick={() => setCoForm({ ...company })}>✎ Edit</button>
+          <div className="toolbar"><div className="ptitle" style={{ margin: 0, fontSize: 13, fontWeight: 600, color: "#2a2018" }}>Firm details on the tax invoice</div><div className="spacer" />
+            {!coForm ? <button className="save" onClick={() => setCoForm({ ...company })}><Ic n="pencil" s={14} /> Edit</button>
               : <><button className="save" onClick={() => { saveCompany({ ...coForm, gstin: (coForm.gstin || "").toUpperCase().trim(), stateCode: coForm.stateCode || "" }); setCoForm(null); }}>Save</button>
                   <button className="ghost2" style={{ marginLeft: 8 }} onClick={() => setCoForm(null)}>Cancel</button></>}
           </div>
@@ -1577,7 +1606,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
             <div className="ovlbar">
               <b>{preview.heading} · {d.no}</b>
               <div style={{ display: "flex", gap: 8 }}>
-                <button className="save" onClick={() => docPDF(d, preview.heading, preview.prefix, sp, preview.kind)}>⬇ Download PDF</button>
+                <button className="save" onClick={() => docPDF(d, preview.heading, preview.prefix, sp, preview.kind)}><Ic n="download" /> Download PDF</button>
                 <button className="ghost2" onClick={() => setPreview(null)}>✕ Close</button>
               </div>
             </div>
@@ -1586,13 +1615,13 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
                 const kind = preview.kind, tb = taxBreak(d), pr = tb.party;
                 const title = kind === "so" ? "SALES ORDER" : kind === "return" ? "CREDIT NOTE" : kind === "payment" ? "PAYMENT RECEIPT" : "TAX INVOICE";
                 return (<>
-                  <div style={{ textAlign: "center", fontSize: 13, fontWeight: 800, letterSpacing: 1.5, color: "#6b1f24", borderBottom: "1px solid #d2c2a8", paddingBottom: 6, marginBottom: 10 }}>{title}</div>
+                  <div style={{ textAlign: "center", fontSize: 13, fontWeight: 600, letterSpacing: 1.5, color: "#6b1f24", borderBottom: "1px solid #d2c2a8", paddingBottom: 6, marginBottom: 10 }}>{title}</div>
                   {kind !== "so" && !company.gstin && (
-                    <div className="aperr" style={{ marginBottom: 8 }}>⚠ Firm GSTIN and address are not set yet — fill them in the <b>Firm / GST Setup</b> tab so invoices print correctly.</div>
+                    <div className="aperr" style={{ marginBottom: 8 }}><Ic n="warn" s={14} /> Firm GSTIN and address are not set yet — fill them in the <b>Firm / GST Setup</b> tab so invoices print correctly.</div>
                   )}
                   <div className="invhead">
                     <div>
-                      <div style={{ fontSize: 19, fontWeight: 800, color: "#6b1f24" }}>{company.name}</div>
+                      <div style={{ fontSize: 19, fontWeight: 600, color: "#6b1f24" }}>{company.name}</div>
                       {company.sub && <div style={{ fontSize: 12, color: "#6b5a45" }}>{company.sub}</div>}
                       {company.addr && <div style={{ fontSize: 12, color: "#6b5a45" }}>{company.addr}</div>}
                       {(company.city || company.pin) && <div style={{ fontSize: 12, color: "#6b5a45" }}>{[company.city, company.pin].filter(Boolean).join(" - ")}</div>}
@@ -1602,7 +1631,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
                       {(company.phone || company.email) && <div style={{ fontSize: 12, color: "#6b5a45" }}>{[company.phone, company.email].filter(Boolean).join(" · ")}</div>}
                     </div>
                     <div style={{ textAlign: "right", fontSize: 12, color: "#6b5a45" }}>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: "#2a2018" }}>No: {d.no}</div>
+                      <div style={{ fontSize: 13, fontWeight: 600, color: "#2a2018" }}>No: {d.no}</div>
                       <div>Date: {fmtDate(d.date)}</div>
                       <div>Warehouse: {d.warehouse || wh}</div>
                       {kind !== "payment" && pr.stateCode && <div>Place of supply: {pr.state} ({pr.stateCode})</div>}
@@ -1610,8 +1639,8 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
                   </div>
 
                   <div style={{ margin: "10px 0", padding: "8px 10px", border: "1px solid #e2d6c0", borderRadius: 6, background: "#fcf9f3", fontSize: 12.5 }}>
-                    <div style={{ fontWeight: 700, color: "#6b1f24", marginBottom: 2 }}>{kind === "payment" ? "Received from" : kind === "return" ? "Credit to" : "Billed to"}</div>
-                    <div style={{ fontWeight: 700 }}>{partyName(d.partyId)}</div>
+                    <div style={{ fontWeight: 600, color: "#6b1f24", marginBottom: 2 }}>{kind === "payment" ? "Received from" : kind === "return" ? "Credit to" : "Billed to"}</div>
+                    <div style={{ fontWeight: 600 }}>{partyName(d.partyId)}</div>
                     {pr.addr && <div>{pr.addr}</div>}
                     {(pr.city || pr.pin) && <div>{[pr.city, pr.pin].filter(Boolean).join(" - ")}</div>}
                     {pr.state && <div>{pr.state} ({pr.stateCode})</div>}
@@ -1620,7 +1649,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
 
                   {kind === "payment" ? (
                     <table className="invtable"><tbody>
-                      <tr><th style={{ textAlign: "left", width: 170 }}>Amount</th><td style={{ textAlign: "left", fontWeight: 800 }}>{inr(d.amount)}</td></tr>
+                      <tr><th style={{ textAlign: "left", width: 170 }}>Amount</th><td style={{ textAlign: "left", fontWeight: 600 }}>{inr(d.amount)}</td></tr>
                       <tr><th style={{ textAlign: "left" }}>Mode</th><td style={{ textAlign: "left" }}>{d.mode || "—"}</td></tr>
                       <tr><th style={{ textAlign: "left" }}>Against invoice</th><td style={{ textAlign: "left" }}>{(invoices.find((i) => i.id === d.invoiceId)?.no) || d.invoiceId || "—"}</td></tr>
                       <tr><th style={{ textAlign: "left" }}>Remarks</th><td style={{ textAlign: "left" }}>{d.note || "—"}</td></tr>
@@ -1652,9 +1681,9 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
                           </tr> ); })}
                       </tbody>
                       <tfoot><tr>
-                        <td colSpan={7} style={{ textAlign: "right", fontWeight: 800 }}>Total</td>
-                        <td style={{ fontWeight: 800 }}>{tb.taxable.toFixed(2)}</td><td></td>
-                        <td style={{ fontWeight: 800 }}>{tb.tax.toFixed(2)}</td><td style={{ fontWeight: 800 }}>{tb.gross.toFixed(2)}</td>
+                        <td colSpan={7} style={{ textAlign: "right", fontWeight: 600 }}>Total</td>
+                        <td style={{ fontWeight: 600 }}>{tb.taxable.toFixed(2)}</td><td></td>
+                        <td style={{ fontWeight: 600 }}>{tb.tax.toFixed(2)}</td><td style={{ fontWeight: 600 }}>{tb.gross.toFixed(2)}</td>
                       </tr></tfoot>
                     </table>
 
@@ -1679,7 +1708,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
                             : <><tr><th style={{ textAlign: "left" }}>CGST</th><td>{(tb.tax / 2).toFixed(2)}</td></tr>
                                 <tr><th style={{ textAlign: "left" }}>SGST</th><td>{(tb.tax / 2).toFixed(2)}</td></tr></>}
                           <tr><th style={{ textAlign: "left" }}>Round off</th><td>{tb.roundOff.toFixed(2)}</td></tr>
-                          <tr><th style={{ textAlign: "left", fontSize: 13 }}>{kind === "return" ? "Credit total" : "Invoice total"}</th><td style={{ fontWeight: 800, fontSize: 13 }}>{inr(tb.total)}</td></tr>
+                          <tr><th style={{ textAlign: "left", fontSize: 13 }}>{kind === "return" ? "Credit total" : "Invoice total"}</th><td style={{ fontWeight: 600, fontSize: 13 }}>{inr(tb.total)}</td></tr>
                         </tbody></table>
                       </div>
                     </div>
@@ -1687,7 +1716,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
                     <div style={{ display: "flex", justifyContent: "space-between", gap: 20, marginTop: 16, fontSize: 11.5, color: "#6b5a45" }}>
                       <div>
                         {(company.bankName || company.bankAc) && (<>
-                          <div style={{ fontWeight: 700, color: "#2a2018" }}>Bank details</div>
+                          <div style={{ fontWeight: 600, color: "#2a2018" }}>Bank details</div>
                           {company.bankName && <div>{company.bankName}{company.bankBranch ? ` · ${company.bankBranch}` : ""}</div>}
                           {company.bankAc && <div>A/c: {company.bankAc}{company.bankIfsc ? ` · IFSC: ${company.bankIfsc}` : ""}</div>}
                         </>)}
@@ -1724,8 +1753,8 @@ function ListTable({ rows, cols, render, onOpen, onView, onPDF, onDelete }) {
               {render(r).map((cell, i) => <td key={i} className={i === 0 ? "stick code mono" : (i === 1 ? "stick desc" : "num")}>{cell}</td>)}
               <td className="inp" style={{ whiteSpace: "nowrap" }}>
                 {onOpen && <button className="unct" onClick={() => onOpen(r)}>Open</button>}
-                {onView && <button className="unct" style={{ marginLeft: 6 }} onClick={() => onView(r)}>👁 View</button>}
-                {onPDF && <button className="unct" style={{ marginLeft: 6 }} onClick={() => onPDF(r)}>⬇</button>}
+                {onView && <button className="unct" style={{ marginLeft: 6 }} onClick={() => onView(r)}><Ic n="eye" s={14} /> View</button>}
+                {onPDF && <button className="unct" style={{ marginLeft: 6 }} onClick={() => onPDF(r)} title="Download PDF"><Ic n="download" s={14} /></button>}
                 {onDelete && <button className="unct del" style={{ marginLeft: 6 }} onClick={() => onDelete(r)}>✕</button>}
               </td>
             </tr>
@@ -1851,7 +1880,7 @@ function SalesRepMobile({ allowedWh, wh, setWh, products, config, myEmail, signO
     <div className="mwrap">
       <style>{CSS}</style>
       <div className="mtop">
-        <div className="mbrand"><span className="mlogo">⚓</span> Anchor <span className="mrep">Sales</span></div>
+        <div className="mbrand"><span className="mlogo"><Ic n="anchor" s={17} /></span> Anchor <span className="mrep">Sales</span></div>
         <select className="mwh" value={wh} onChange={(e) => setWh(e.target.value)}>{allowedWh.map((w) => <option key={w}>{w}</option>)}</select>
       </div>
       {msg && <div className="mmsg">{msg}</div>}
@@ -1859,7 +1888,7 @@ function SalesRepMobile({ allowedWh, wh, setWh, products, config, myEmail, signO
       {view === "home" && (
         <div className="mhome">
           <div className="mhi">Hi {myEmail.split("@")[0]} 👋</div>
-          <button className="mcard" onClick={startOrder}><span>🧾</span><b>New Sales Order</b><small>Take an order from a party</small></button>
+          <button className="mcard" onClick={startOrder}><span><Ic n="invoice" s={26} /></span><b>New sales order</b><small>Take an order from a party</small></button>
           <button className="mcard" onClick={() => setView("payment")}><span>💰</span><b>Collect Payment</b><small>Against a pending invoice</small></button>
           <button className="mcard" onClick={() => setView("credit")}><span>📝</span><b>Credit Note</b><small>Record a credit to a party</small></button>
           <button className="mcard" onClick={() => { setLParty(""); setLRows(null); setView("ledger"); }}><span>📊</span><b>Party Ledger</b><small>See outstanding & history</small></button>
@@ -2864,7 +2893,7 @@ export default function App() {
 
       {dbError && (
         <div className="dberr">
-          ⚠ Database error: {dbError} — your last change may not be saved.
+          <Ic n="warn" s={14} /> Database error: {dbError} — your last change may not be saved.
           <button className="ghost2" style={{ marginLeft: 10 }} onClick={() => window.location.reload()}>Reload</button>
         </div>
       )}
@@ -2872,9 +2901,9 @@ export default function App() {
       {/* ===== top bar ===== */}
       <div className="topbar">
         <div className="brand">
-          <div className="logo" aria-label="Anchor">⚓</div>
+          <div className="logo" aria-label="Anchor"><Ic n="anchor" s={20} /></div>
           <div>
-            <div className="title">ANCHOR</div>
+            <div className="title">Anchor</div>
             <div className="sub">Kwality Ventures · Mondelez Distribution</div>
           </div>
         </div>
@@ -2885,7 +2914,7 @@ export default function App() {
             {allowedWh.map((w) => <option key={w}>{w}</option>)}
           </select>
           {isAdmin && <button className="ghost icon" onClick={addWarehouse} title="Add warehouse">＋</button>}
-          {isAdmin && <button className="ghost icon" onClick={renameWarehouse} disabled={renaming} title="Rename this warehouse">{renaming ? "…" : "✎"}</button>}
+          {isAdmin && <button className="ghost icon" onClick={renameWarehouse} disabled={renaming} title="Rename this warehouse">{renaming ? "…" : <Ic n="pencil" s={14} />}</button>}
           <span className="sep" />
           <button className="ghost icon" onClick={() => setDate(addDays(date, -1))} title="Previous day">‹</button>
           <label className="datechip" title="Pick a date"
@@ -2896,10 +2925,10 @@ export default function App() {
           <button className="ghost icon" onClick={() => setDate(addDays(date, +1))} title="Next day">›</button>
           {date !== todayStr() && <button className="ghost" onClick={() => setDate(todayStr())}>Today</button>}
           <span className="sep" />
-          {wsAllowed && <button className="ghost" title="Wholesale invoicing" onClick={() => setModuleSel("invoicing")}>🧾 Wholesale</button>}
+          {wsAllowed && <button className="ghost" title="Wholesale invoicing" onClick={() => setModuleSel("invoicing")}><Ic n="invoice" /> Wholesale</button>}
           <PasswordButton email={myEmail} />
           <button className="ghost" onClick={signOut} title={`${myEmail} (${isAdmin ? "admin" : "user"}) — sign out`}>
-            {myEmail.split("@")[0]} ⏻
+            {myEmail.split("@")[0]} <Ic n="power" s={14} />
           </button>
         </div>
       </div>
@@ -2915,12 +2944,12 @@ export default function App() {
         <button className={tab === "config" ? "tab on" : "tab"} onClick={() => setTab("config")}>Configuration</button>
         {isAdmin && <button className={tab === "users" ? "tab on" : "tab"} onClick={() => setTab("users")}>Users</button>}
         <div className="spacer" />
-        <button className="ghost2" style={{ marginRight: 8 }} onClick={exportAll} title="Download all tabs as one Excel file">⬇ Export</button>
-        {(tab === "entry" || tab === "stocktake") && isViewer && <span className="lockpill" style={{ padding: "8px 0" }}>👁 View only</span>}
+        <button className="ghost2" style={{ marginRight: 8 }} onClick={exportAll} title="Download all tabs as one Excel file"><Ic n="download" /> Export</button>
+        {(tab === "entry" || tab === "stocktake") && isViewer && <span className="lockpill" style={{ padding: "8px 0" }}><><Ic n="eye" s={13} /> View only</></span>}
         {(tab === "entry" || tab === "stocktake") && !isViewer && (
           <div className="savebox">
             {locked
-              ? <span className="lockpill" title={`Locked for ${fmtDate(date)}`}>🔒 Locked</span>
+              ? <span className="lockpill" title={`Locked for ${fmtDate(date)}`}><><Ic n="lock" s={13} /> Locked</></span>
               : <span className="saved">✓ auto-saved</span>}
             {!locked && <button className="save" onClick={save} disabled={saving || prevBlocked} title="Lock this day so it can't be edited">{saving ? "Saving…" : "Save & Lock Day"}</button>}
             {locked && isAdmin && <button className="ghost2" onClick={reopenDay} disabled={saving || genning}>Reopen</button>}
@@ -2935,7 +2964,7 @@ export default function App() {
 
       {prevBlocked && (tab === "entry" || tab === "stocktake") && (
         <div className="blockbar">
-          <span>⚠ The daily report for <b>{fmtDate(prevDate)}</b> hasn't been generated yet. Generate it before working on {fmtDate(date)}.</span>
+          <span><Ic n="warn" s={14} /> The daily report for <b>{fmtDate(prevDate)}</b> hasn't been generated yet. Generate it before working on {fmtDate(date)}.</span>
           <button className="ghost2" onClick={() => setDate(prevDate)}>Go to {fmtDate(prevDate)} →</button>
         </div>
       )}
@@ -2956,7 +2985,7 @@ export default function App() {
         return (
           <div className="report">
             <div className="toolbar" style={{ paddingBottom: 4 }}>
-              <div className="ptitle" style={{ margin: 0, fontSize: 13, color: "#2a2018", fontWeight: 700 }}>
+              <div className="ptitle" style={{ margin: 0, fontSize: 13, color: "#2a2018", fontWeight: 600 }}>
                 {consolidated ? "All Warehouses · Consolidated" : dashWh} — {fmtDate(date)}
               </div>
               <div className="spacer" />
@@ -3022,7 +3051,7 @@ export default function App() {
       {tab === "monthly" && (
         <div className="report">
           <div className="toolbar" style={{ paddingBottom: 4 }}>
-            <div className="ptitle" style={{ margin: 0, fontSize: 13, color: "#2a2018", fontWeight: 700 }}>
+            <div className="ptitle" style={{ margin: 0, fontSize: 13, color: "#2a2018", fontWeight: 600 }}>
               Monthly Movement — {wh}
             </div>
             <div className="spacer" />
@@ -3130,7 +3159,7 @@ export default function App() {
       {tab === "pl" && (
         <div className="report">
           <div className="toolbar" style={{ paddingBottom: 4 }}>
-            <div className="ptitle" style={{ margin: 0, fontSize: 13, color: "#2a2018", fontWeight: 700 }}>
+            <div className="ptitle" style={{ margin: 0, fontSize: 13, color: "#2a2018", fontWeight: 600 }}>
               P&L — {wh} · {plMode === "day" ? fmtDate(date) : plMonth}
             </div>
             <div className="spacer" />
@@ -3487,7 +3516,7 @@ export default function App() {
           )}
 
           <div className="hint">
-            Rows are read-only — click <b>✎ Edit</b> at the end of a row to change
+            Rows are read-only — click <b>Edit</b> at the end of a row to change
             {isAdmin ? <> code, name, MRP, Box/Case, Pcs/Box, Margin, GST % or WS %. <b>Pcs/Case is auto-calculated</b> (Box/Case × Pcs/Box).</>
               : <> the product <b>code and name</b> (other fields are admin-only).</>}
             {" "}Retails = MRP ÷ Margin · RD = Retails ÷ (1 + our %) · Cost = RD ÷ (1 + GST) — used for stock value.
@@ -3587,10 +3616,10 @@ export default function App() {
                       <td className={"num closing " + (pr.profitW < 0 ? "negtxt" : "oktxt")}>{pr.profitW.toFixed(2)}</td>
                       <td className="inp" style={{ whiteSpace: "nowrap" }}>
                         {!isViewer && <button className={editing ? "unct edon" : "unct"} onClick={() => (editing ? setEditRow(null) : startEdit(p))}>
-                          {editing ? "✓ Done" : "✎ Edit"}
+                          {editing ? <>✓ Done</> : <><Ic n="pencil" s={13} /> Edit</>}
                         </button>}
                         {isAdmin && editing && (
-                          <button className="unct del" style={{ marginLeft: 6 }} onClick={() => deleteProduct(p)}>🗑 Delete</button>
+                          <button className="unct del" style={{ marginLeft: 6 }} onClick={() => deleteProduct(p)}><Ic n="trash" s={14} /> Delete</button>
                         )}
                       </td>
                     </tr>
@@ -3720,209 +3749,261 @@ export default function App() {
 }
 
 const CSS = `
-.reflink{background:none;border:none;padding:0;font:inherit;color:#6b1f24;text-decoration:underline;cursor:pointer;text-align:left}
-.reflink:hover{color:#8f2a30}
+:root{
+  --ink:#241c17; --ink-2:#6b5c4c; --ink-3:#9a8d7c;
+  --brand:#7a2027; --brand-dark:#5e1920; --brand-tint:#f7eced; --brand-ring:rgba(122,32,39,.14);
+  --canvas:#faf7f2; --surf:#fff; --surf-2:#fdfbf7; --surf-3:#f3ede3;
+  --line:#ebe4d9; --line-2:#dbd0bd;
+  --ok:#17794f; --ok-bg:#edf7f1; --warn:#9a6508; --warn-bg:#fdf5e7; --bad:#b3261e; --bad-bg:#fdeeed;
+  --r-sm:6px; --r:8px; --r-lg:12px; --r-xl:16px;
+  --sh-sm:0 1px 2px rgba(36,28,23,.05);
+  --sh:0 1px 3px rgba(36,28,23,.06),0 4px 14px rgba(36,28,23,.05);
+  --sh-lg:0 12px 44px rgba(36,28,23,.18);
+  --t:.16s cubic-bezier(.4,0,.2,1);
+}
+*{box-sizing:border-box}
+.wrap{font-family:'IBM Plex Sans',system-ui,-apple-system,sans-serif;background:var(--canvas);color:var(--ink);min-height:100vh;-webkit-font-smoothing:antialiased}
+.wrap input,.wrap select,.wrap button,.wrap textarea{font-family:inherit}
+.mono{font-family:'IBM Plex Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.wrap button{transition:background var(--t),border-color var(--t),color var(--t),box-shadow var(--t)}
+.wrap button:active{transform:translateY(.5px)}
+.wrap input,.wrap select,.wrap textarea{transition:border-color var(--t),box-shadow var(--t),background var(--t)}
 
-* { box-sizing: border-box; }
-.wrap { font-family: 'IBM Plex Sans', system-ui, sans-serif; background: #f4efe6; color: #2a2018; min-height: 100vh; }
-.wrap input, .wrap select, .wrap button { font-family: inherit; }
-.mono { font-family: 'IBM Plex Mono', ui-monospace, monospace; }
+/* ---- top bar ---- */
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:12px 20px;background:var(--surf);color:var(--ink);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{width:38px;height:38px;border-radius:10px;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:600;letter-spacing:.5px;font-size:14px}
+.title{font-weight:600;letter-spacing:.2px;font-size:17px}
+.sub{font-size:11.5px;color:var(--ink-3);letter-spacing:.2px}
+.controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ctl{display:flex;flex-direction:column;gap:4px;font-size:10.5px;letter-spacing:.3px;color:var(--ink-3);font-weight:500}
+.ctl select,.ctl input{background:var(--surf-2);border:1px solid var(--line-2);color:var(--ink);border-radius:var(--r);padding:7px 9px;font-size:13px}
+.ctl select:focus,.ctl input:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-ring)}
+.ghost{background:var(--surf);border:1px solid var(--line-2);color:var(--ink-2);border-radius:var(--r);padding:8px 12px;cursor:pointer;font-size:12.5px;font-weight:500}
+.ghost:hover{background:var(--surf-3);border-color:var(--ink-3);color:var(--ink)}
+.whsel{background:var(--surf-2);border:1px solid var(--line-2);color:var(--ink);border-radius:var(--r);padding:8px 11px;font-size:13px;max-width:190px}
+.whsel:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-ring)}
+.ghost.icon{padding:8px 10px;font-size:14px;line-height:1}
+.sep{width:1px;height:22px;background:var(--line);margin:0 4px;align-self:center}
+.datechip{position:relative;background:var(--brand-tint);color:var(--brand);border:1px solid rgba(122,32,39,.18);border-radius:var(--r);padding:8px 13px;font-size:12.5px;font-weight:600;letter-spacing:.2px;cursor:pointer;white-space:nowrap;transition:background var(--t)}
+.datechip:hover{background:#f1dfe0}
+.dateinput{position:absolute;inset:0;opacity:0;pointer-events:none}
 
-.topbar { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:14px 18px; background:#2a2018; color:#f4efe6; flex-wrap:wrap; }
-.brand { display:flex; align-items:center; gap:12px; }
-.logo { width:42px; height:42px; border-radius:9px; background:#6b1f24; color:#fff; display:grid; place-items:center; font-weight:800; letter-spacing:1px; font-size:14px; box-shadow:0 2px 0 #4a1419; }
-.title { font-weight:800; letter-spacing:2px; font-size:18px; }
-.sub { font-size:11px; opacity:.6; letter-spacing:.5px; }
-.controls { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-.ctl { display:flex; flex-direction:column; gap:3px; font-size:10px; text-transform:uppercase; letter-spacing:1px; opacity:.85; }
-.ctl select, .ctl input { background:#3a2e22; border:1px solid #54442f; color:#f4efe6; border-radius:6px; padding:6px 8px; font-size:13px; }
-.ghost { background:transparent; border:1px solid #54442f; color:#f4efe6; border-radius:6px; padding:7px 10px; cursor:pointer; font-size:12px; }
-.whsel { background:#3a2e22; border:1px solid #54442f; color:#f4efe6; border-radius:6px; padding:8px 10px; font-size:13px; max-width:180px; }
-.ghost.icon { padding:8px 11px; font-size:14px; line-height:1; }
-.sep { width:1px; height:22px; background:#54442f; margin:0 4px; align-self:center; }
-.datechip { position:relative; background:#54442f; color:#f4efe6; border-radius:6px; padding:8px 12px; font-size:12px; font-weight:700; letter-spacing:.5px; cursor:pointer; white-space:nowrap; }
-.datechip:hover { background:#6b5a3f; }
-.dateinput { position:absolute; inset:0; opacity:0; pointer-events:none; }
-.ghost:hover { background:#3a2e22; }
+/* ---- tabs ---- */
+.tabs{display:flex;align-items:center;gap:2px;padding:0 20px;background:var(--surf);border-bottom:1px solid var(--line)}
+.tab{background:transparent;border:none;padding:12px 14px;cursor:pointer;font-weight:500;color:var(--ink-3);border-bottom:2px solid transparent;font-size:13px;margin-bottom:-1px;border-radius:var(--r-sm) var(--r-sm) 0 0}
+.tab:hover{color:var(--ink);background:var(--surf-2)}
+.tab.on{color:var(--brand);border-bottom-color:var(--brand);font-weight:600}
+.spacer{flex:1}
+.savebox{display:flex;align-items:center;gap:10px}
+.saved{color:var(--ok);font-size:12px;font-weight:500}
+.unsaved{color:var(--bad);font-size:12px}
+.save{background:var(--brand);color:#fff;border:1px solid var(--brand);padding:8px 16px;border-radius:var(--r);font-weight:500;font-size:13px;cursor:pointer;box-shadow:var(--sh-sm)}
+.save:hover{background:var(--brand-dark);border-color:var(--brand-dark)}
+.save:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
 
-.tabs { display:flex; align-items:center; gap:4px; padding:0 18px; background:#e7dccb; border-bottom:2px solid #d2c2a8; }
-.tab { background:transparent; border:none; padding:11px 16px; cursor:pointer; font-weight:600; color:#6b5a45; border-bottom:3px solid transparent; font-size:13px; }
-.tab.on { color:#6b1f24; border-bottom-color:#6b1f24; }
-.spacer { flex:1; }
-.savebox { display:flex; align-items:center; gap:10px; }
-.saved { color:#1b7f4d; font-size:12px; }
-.unsaved { color:#b3261e; font-size:12px; opacity:.8; }
-.save { background:#6b1f24; color:#fff; border:none; padding:8px 16px; border-radius:6px; font-weight:700; cursor:pointer; }
-.save:hover { background:#561a1e; }
+/* ---- toolbars, inputs ---- */
+.toolbar{display:flex;gap:12px;align-items:center;padding:14px 20px 10px;flex-wrap:wrap}
+.search{flex:1;min-width:210px;padding:9px 13px;border:1px solid var(--line-2);border-radius:var(--r);background:var(--surf);font-size:13.5px}
+.search:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-ring)}
+.search::placeholder{color:var(--ink-3)}
+.movepick{display:flex;gap:6px;flex-wrap:wrap}
+.mp{background:var(--surf);border:1px solid;border-radius:999px;padding:6px 13px;font-size:12px;font-weight:500;cursor:pointer}
+.mp.on{color:#fff !important;font-weight:600}
+.zt{font-size:12px;display:flex;align-items:center;gap:6px;color:var(--ink-2)}
+.hint{padding:0 20px 12px;font-size:12px;color:var(--ink-3);line-height:1.5}
 
-.toolbar { display:flex; gap:12px; align-items:center; padding:12px 18px; flex-wrap:wrap; }
-.search { flex:1; min-width:200px; padding:9px 12px; border:1px solid #d2c2a8; border-radius:7px; background:#fff; font-size:14px; }
-.movepick { display:flex; gap:6px; flex-wrap:wrap; }
-.mp { background:#fff; border:1.5px solid; border-radius:6px; padding:7px 11px; font-size:12px; font-weight:700; cursor:pointer; }
-.mp.on { color:#fff !important; }
-.zt { font-size:12px; display:flex; align-items:center; gap:5px; color:#6b5a45; }
+/* ---- data grid ---- */
+.gridwrap{overflow:auto;margin:0 16px;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surf);max-height:calc(100vh - 290px);box-shadow:var(--sh)}
+.grid{border-collapse:separate;border-spacing:0;width:100%;font-size:12.5px}
+.grid thead th{position:sticky;top:0;z-index:3;background:var(--surf-2);border-bottom:1px solid var(--line-2);padding:9px 8px;text-align:center;font-size:10.5px;letter-spacing:.4px;text-transform:uppercase;color:var(--ink-3);font-weight:600;white-space:nowrap}
+.grid thead th span{font-weight:400;opacity:.8;font-size:9.5px;text-transform:none;letter-spacing:0}
+.grid td{padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.grid tbody tr{transition:background var(--t)}
+.grid tbody tr:hover td{background:var(--surf-2)}
+.grid tbody tr:last-child td{border-bottom:none}
+.stick{position:sticky;left:0;background:var(--surf);z-index:2}
+.code{left:0;min-width:78px;max-width:78px;font-size:11px;color:var(--ink-3);border-right:1px solid var(--line)}
+.desc{left:78px;min-width:230px;max-width:230px;overflow:hidden;text-overflow:ellipsis;border-right:1px solid var(--line);font-weight:500}
+.grid thead th.code,.grid thead th.desc{z-index:4}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.dim{color:var(--ink-3)}
+.cbp{text-align:center;font-family:'IBM Plex Mono',monospace;font-size:11.5px;color:var(--ink-2)}
+.closing{background:var(--ok-bg);font-weight:600}
+.grid thead th.closing{background:#e4f1ea;color:var(--ok)}
+.inp{padding:2px 3px;text-align:center}
+.ncell{width:50px;border:1px solid var(--line-2);border-radius:var(--r-sm);padding:4px;text-align:center;font-size:12.5px;background:var(--surf-2);font-variant-numeric:tabular-nums}
+.ncell:hover{border-color:var(--ink-3)}
+.ncell:focus{outline:none;border-color:var(--brand);background:#fff;box-shadow:0 0 0 3px var(--brand-ring)}
+.ncell:disabled{background:var(--surf-3);color:var(--ink-3);cursor:not-allowed;border-color:var(--line)}
+.rmkhead{text-align:left;min-width:160px}
+.rmkcell{padding:3px 6px;min-width:160px;max-width:220px}
+.rmk{width:100%;min-width:150px;border:1px solid var(--line-2);border-radius:var(--r-sm);padding:5px 7px;font:inherit;font-size:12px;background:var(--surf-2);resize:none;overflow:hidden;line-height:1.4}
+.rmk:focus{outline:none;border-color:var(--brand);background:#fff;box-shadow:0 0 0 3px var(--brand-ring)}
+.rmk:disabled{background:var(--surf-3);color:var(--ink-2);cursor:default;border-color:var(--line)}
+.trow td{position:sticky;bottom:0;background:var(--surf-2) !important;font-weight:600;border-top:1px solid var(--line-2);z-index:2}
+.trow td.stick{z-index:3}
+.rneg td{background:var(--bad-bg) !important}
+.negtxt{color:var(--bad) !important}
+.rexc td{background:var(--warn-bg) !important}
+.rok td{background:var(--ok-bg) !important}
+.exctxt{color:var(--warn) !important;font-weight:500}
+.oktxt{color:var(--ok) !important;font-weight:500}
+.rsub{font-size:11px;font-weight:400;color:var(--ink-3)}
+.unct{background:var(--surf);border:1px solid var(--line-2);border-radius:var(--r-sm);color:var(--ink-2);cursor:pointer;font-size:12px;padding:3px 9px;font-weight:500}
+.unct:hover{background:var(--surf-3);border-color:var(--ink-3);color:var(--ink)}
+.unct.edon{background:var(--ok);border-color:var(--ok);color:#fff}
+.unct.del{color:var(--bad);border-color:#e8bcb9}
+.unct.del:hover{background:var(--bad-bg);border-color:var(--bad)}
+.redit td{background:#fffaf0 !important}
 
-.hint { padding:0 18px 10px; font-size:12px; color:#6b5a45; }
+/* ---- status bars ---- */
+.blockbar{display:flex;align-items:center;justify-content:space-between;gap:14px;background:var(--bad-bg);color:#8f261f;border-bottom:1px solid #f2cdc9;padding:10px 20px;font-size:13px;font-weight:500}
+.promptbar{display:flex;align-items:center;justify-content:space-between;gap:14px;background:var(--ok-bg);color:var(--ok);border-bottom:1px solid #c6e4d4;padding:10px 20px;font-size:13px;font-weight:500}
+.dberr{background:var(--bad);color:#fff;padding:10px 20px;font-size:13px;font-weight:500;display:flex;align-items:center}
+.dberr .ghost2{color:#fff;border-color:rgba(255,255,255,.45);background:transparent}
+.lockpill{color:var(--warn);font-size:12px;font-weight:600;background:var(--warn-bg);border:1px solid #f0dcb5;padding:4px 10px;border-radius:999px}
+.save.pulse{animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(122,32,39,.45)}50%{box-shadow:0 0 0 6px rgba(122,32,39,0)}}
 
-.gridwrap { overflow:auto; margin:0 14px; border:1px solid #d2c2a8; border-radius:8px; background:#fff; max-height:calc(100vh - 290px); }
-.grid { border-collapse:separate; border-spacing:0; width:100%; font-size:12.5px; }
-.grid thead th { position:sticky; top:0; z-index:3; background:#efe6d6; border-bottom:2px solid #d2c2a8; padding:6px 8px; text-align:center; font-size:10.5px; text-transform:uppercase; letter-spacing:.5px; color:#5b4a3a; white-space:nowrap; }
-.grid thead th span { font-weight:500; opacity:.65; font-size:9.5px; }
-.grid td { padding:3px 8px; border-bottom:1px solid #f0e8d8; white-space:nowrap; }
-.grid tbody tr:hover td { background:#faf6ee; }
-.stick { position:sticky; left:0; background:#fff; z-index:2; }
-.code { left:0; min-width:78px; max-width:78px; font-size:11px; color:#6b5a45; border-right:1px solid #f0e8d8; }
-.desc { left:78px; min-width:230px; max-width:230px; overflow:hidden; text-overflow:ellipsis; border-right:1px solid #e7dccb; font-weight:500; }
-.grid thead th.code { z-index:4; }
-.grid thead th.desc { z-index:4; }
-.num { text-align:right; font-variant-numeric:tabular-nums; }
-.dim { color:#9a8a72; }
-.cbp { text-align:center; font-family:'IBM Plex Mono',monospace; font-size:11.5px; color:#4a3a28; }
-.closing { background:#f3f7f3; font-weight:600; }
-.grid thead th.closing { background:#e3eee3; color:#1b6b40; }
-.inp { padding:1px 3px; text-align:center; }
-.ncell { width:48px; border:1px solid #e0d4bf; border-radius:4px; padding:3px 4px; text-align:center; font-size:12.5px; background:#fffdf8; font-variant-numeric:tabular-nums; }
-.ncell:focus { outline:none; border-color:#6b1f24; background:#fff; box-shadow:0 0 0 2px rgba(107,31,36,.12); }
-.ncell:disabled { background:#f0ece3; color:#9a8a72; cursor:not-allowed; }
-.rmkhead { text-align:left; min-width:160px; }
-.rmkcell { padding:2px 6px; min-width:160px; max-width:220px; }
-.rmk { width:100%; min-width:150px; border:1px solid #e0d4bf; border-radius:5px; padding:4px 6px; font:inherit; font-size:12px; background:#fffdf8; resize:none; overflow:hidden; line-height:1.35; }
-.rmk:focus { outline:none; border-color:#6b1f24; background:#fff; box-shadow:0 0 0 2px rgba(107,31,36,.12); }
-.rmk:disabled { background:#f0ece3; color:#5b4a3a; cursor:default; border-color:#e7dccb; }
-.lockpill { color:#8a5a00; font-size:12px; font-weight:700; }
-.blockbar { display:flex; align-items:center; justify-content:space-between; gap:14px; background:#fdecec; color:#8a2b25; border-bottom:1px solid #f0c4c0; padding:9px 18px; font-size:13px; font-weight:600; }
-.promptbar { display:flex; align-items:center; justify-content:space-between; gap:14px; background:#eaf6ee; color:#1b6b40; border-bottom:1px solid #b9dfc7; padding:9px 18px; font-size:13px; font-weight:600; }
-.save.pulse { animation:pulse 1.2s ease-in-out infinite; }
-@keyframes pulse { 0%,100% { box-shadow:0 0 0 0 rgba(107,31,36,.5); } 50% { box-shadow:0 0 0 5px rgba(107,31,36,0); } }
-.dberr { background:#b3261e; color:#fff; padding:9px 18px; font-size:13px; font-weight:600; display:flex; align-items:center; }
-.dberr .ghost2 { color:#fff; border-color:rgba(255,255,255,.5); }
-.addpanel { margin:0 18px 10px; padding:12px 14px; background:#fff; border:1.5px solid #6b1f24; border-radius:9px; }
-.aprow { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; }
-.aprow label { display:flex; flex-direction:column; gap:3px; font-size:10px; text-transform:uppercase; letter-spacing:.6px; color:#6b5a45; font-weight:600; }
-.aprow input { border:1px solid #d2c2a8; border-radius:6px; padding:7px 9px; font-size:13px; width:90px; background:#fffdf8; }
-.aprow input:focus { outline:none; border-color:#6b1f24; box-shadow:0 0 0 2px rgba(107,31,36,.12); }
-.aprow input.bad { border-color:#b3261e; background:#fdecec; }
-.aprow .wide input { width:260px; }
-.ghost2 { background:transparent; border:1px solid #d2c2a8; color:#6b5a45; border-radius:6px; padding:8px 14px; cursor:pointer; font-size:12px; }
-.apauto { display:inline-block; padding:7px 9px; font-size:13px; font-weight:700; color:#1b6b40; background:#f0f7f0; border:1px dashed #9cc0a5; border-radius:6px; min-width:50px; text-align:center; }
-.redit td { background:#fdf9ee !important; }
-.unct.edon { background:#1b7f4d; border-color:#1b7f4d; color:#fff; font-weight:700; }
-.unct.del { color:#b3261e; border-color:#e0a3a3; }
-.unct.del:hover { background:#fdecec; }
-.aperr { margin-top:8px; font-size:12px; color:#b3261e; font-weight:600; }
-.apwarn { margin-top:8px; font-size:12px; color:#8a5a00; font-weight:600; }
-.loginbox { background:#fff; border:1px solid #d2c2a8; border-radius:12px; padding:30px 34px; width:340px; box-shadow:0 4px 24px rgba(42,32,24,.08); }
-.loginbox label { display:flex; flex-direction:column; gap:4px; font-size:10px; text-transform:uppercase; letter-spacing:.8px; color:#6b5a45; font-weight:700; margin-top:12px; }
-.loginbox input { border:1px solid #d2c2a8; border-radius:7px; padding:10px 12px; font-size:14px; background:#fffdf8; }
-.loginbox input:focus { outline:none; border-color:#6b1f24; box-shadow:0 0 0 2px rgba(107,31,36,.12); }
-.tcell { text-align:left; }
-.dwrap { display:inline-flex; align-items:center; gap:2px; }
-.dcell { width:52px; }
-.dsuf { font-size:10px; color:#9a8a72; }
-.hfhead { position:relative; display:inline-block; }
-.hfbtn { background:transparent; border:none; cursor:pointer; font-size:8px; color:#9a8a72; padding:1px 3px; margin-left:3px; vertical-align:middle; }
-.hfbtn.on { color:#fff; background:#6b1f24; border-radius:3px; }
-.grid thead th.fopen { z-index:8 !important; }
-.hfpop { position:absolute; top:100%; right:-10px; z-index:60; background:#fff; border:1px solid #d2c2a8; border-radius:8px; box-shadow:0 6px 20px rgba(42,32,24,.18); width:180px; padding:8px; text-align:left; text-transform:none; letter-spacing:0; font-weight:400; }
-.hfsearch { width:100%; border:1px solid #d2c2a8; border-radius:5px; padding:5px 7px; font-size:12px; margin-bottom:6px; }
-.hfactions { display:flex; gap:6px; margin-bottom:6px; }
-.hfactions button { flex:1; background:#f4efe6; border:1px solid #d2c2a8; border-radius:5px; padding:4px; font-size:11px; cursor:pointer; }
-.hfactions button:hover { background:#e7dccb; }
-.hflist { max-height:220px; overflow-y:scroll; }
-.hflist::-webkit-scrollbar { width:8px; }
-.hflist::-webkit-scrollbar-thumb { background:#d2c2a8; border-radius:4px; }
-.hflist::-webkit-scrollbar-track { background:#f4efe6; border-radius:4px; }
-.hfitem { display:flex; align-items:center; gap:6px; font-size:12px; padding:3px 2px; color:#2a2018; cursor:pointer; }
-.hfitem:hover { background:#faf6ee; }
-.hfempty { font-size:11px; color:#9a8a72; padding:4px; }
-.hfback { position:fixed; inset:0; z-index:7; }
-.trow td { position:sticky; bottom:0; background:#efe6d6 !important; font-weight:700; border-top:2px solid #d2c2a8; z-index:2; }
-.trow td.stick { z-index:3; }
-.rneg td { background:#fdecec !important; }
-.negtxt { color:#b3261e !important; }
-.rexc td { background:#fdf6e3 !important; }
-.rok td { background:#f0f7f0 !important; }
-.exctxt { color:#8a5a00 !important; font-weight:600; }
-.oktxt { color:#1b7f4d !important; font-weight:600; }
-.rsub { font-size:11px; font-weight:500; color:#9a8a72; }
-.unct { background:transparent; border:1px solid #d2c2a8; border-radius:4px; color:#6b5a45; cursor:pointer; font-size:12px; padding:2px 7px; }
-.unct:hover { background:#f4efe6; }
+/* ---- panels & forms ---- */
+.addpanel{margin:0 16px 12px;padding:16px;background:var(--surf);border:1px solid var(--line-2);border-radius:var(--r-lg);box-shadow:var(--sh)}
+.aprow{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+.aprow+.aprow{margin-top:12px}
+.aprow label{display:flex;flex-direction:column;gap:5px;font-size:10.5px;letter-spacing:.4px;text-transform:uppercase;color:var(--ink-3);font-weight:600}
+.aprow input{border:1px solid var(--line-2);border-radius:var(--r);padding:8px 10px;font-size:13px;width:100px;background:var(--surf-2);color:var(--ink)}
+.aprow input:hover{border-color:var(--ink-3)}
+.aprow input:focus{outline:none;border-color:var(--brand);background:#fff;box-shadow:0 0 0 3px var(--brand-ring)}
+.aprow input:disabled{background:var(--surf-3);color:var(--ink-2)}
+.aprow input.bad{border-color:var(--bad);background:var(--bad-bg)}
+.aprow .wide input{width:280px}
+.ghost2{background:var(--surf);border:1px solid var(--line-2);color:var(--ink-2);border-radius:var(--r);padding:8px 14px;cursor:pointer;font-size:12.5px;font-weight:500}
+.ghost2:hover{background:var(--surf-3);border-color:var(--ink-3);color:var(--ink)}
+.apauto{display:inline-block;padding:8px 10px;font-size:13px;font-weight:600;color:var(--ok);background:var(--ok-bg);border:1px solid #c6e4d4;border-radius:var(--r);min-width:54px;text-align:center}
+.aperr{margin-top:10px;font-size:12.5px;color:var(--bad);background:var(--bad-bg);border:1px solid #f2cdc9;border-radius:var(--r);padding:9px 12px;line-height:1.5}
+.apwarn{margin-top:10px;font-size:12.5px;color:var(--warn);background:var(--warn-bg);border:1px solid #f0dcb5;border-radius:var(--r);padding:9px 12px;line-height:1.5}
+.reflink{background:none;border:none;padding:0;font:inherit;color:var(--brand);cursor:pointer;text-align:left;border-bottom:1px solid rgba(122,32,39,.3)}
+.reflink:hover{color:var(--brand-dark);border-bottom-color:var(--brand)}
 
-.footbar { display:flex; justify-content:space-between; align-items:center; gap:18px; padding:11px 22px; font-size:12px; color:#5b4a3a; flex-wrap:wrap; }
-.ftot { display:flex; gap:14px; flex-wrap:wrap; }
+/* ---- login ---- */
+.loginbox{background:var(--surf);border:1px solid var(--line);border-radius:var(--r-xl);padding:32px 34px;width:356px;box-shadow:var(--sh-lg)}
+.loginbox label{display:flex;flex-direction:column;gap:6px;font-size:10.5px;letter-spacing:.5px;text-transform:uppercase;color:var(--ink-3);font-weight:600;margin-top:14px}
+.loginbox input{border:1px solid var(--line-2);border-radius:var(--r);padding:11px 13px;font-size:14px;background:var(--surf-2)}
+.loginbox input:focus{outline:none;border-color:var(--brand);background:#fff;box-shadow:0 0 0 3px var(--brand-ring)}
 
-.report { padding:8px 4px; }
-.panelgrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:12px; padding:4px 18px 18px; }
-.panel { background:#fff; border:1px solid #d2c2a8; border-radius:10px; padding:13px 16px; }
-.ptitle { font-size:10.5px; text-transform:uppercase; letter-spacing:1px; color:#9a8a72; margin-bottom:9px; }
-.prow { display:flex; justify-content:space-between; gap:10px; font-size:12.5px; padding:5px 0; border-bottom:1px dashed #f0e8d8; }
-.prow:last-child { border-bottom:none; }
-.prow span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.rcards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; padding:10px 18px 16px; }
-.rcard { background:#fff; border:1px solid #d2c2a8; border-radius:10px; padding:13px 15px; }
-.rl { font-size:10.5px; text-transform:uppercase; letter-spacing:1px; color:#9a8a72; margin-bottom:5px; }
-.rv { font-size:22px; font-weight:800; color:#2a2018; }
-.rv.sm { font-size:14px; font-weight:700; }
+/* ---- decimal / filter widgets ---- */
+.tcell{text-align:left}
+.dwrap{display:inline-flex;align-items:center;gap:3px}
+.dcell{width:56px}
+.dsuf{font-size:10px;color:var(--ink-3)}
+.hfhead{position:relative;display:inline-block}
+.hfbtn{background:transparent;border:none;cursor:pointer;font-size:8px;color:var(--ink-3);padding:1px 3px;margin-left:3px;vertical-align:middle;border-radius:3px}
+.hfbtn:hover{color:var(--ink);background:var(--surf-3)}
+.hfbtn.on{color:#fff;background:var(--brand)}
+.grid thead th.fopen{z-index:8 !important}
+.hfpop{position:absolute;top:calc(100% + 4px);right:-10px;z-index:60;background:var(--surf);border:1px solid var(--line-2);border-radius:var(--r-lg);box-shadow:var(--sh-lg);width:190px;padding:10px;text-align:left;text-transform:none;letter-spacing:0;font-weight:400}
+.hfsearch{width:100%;border:1px solid var(--line-2);border-radius:var(--r-sm);padding:6px 8px;font-size:12px;margin-bottom:7px}
+.hfsearch:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-ring)}
+.hfactions{display:flex;gap:6px;margin-bottom:7px}
+.hfactions button{flex:1;background:var(--surf-2);border:1px solid var(--line-2);border-radius:var(--r-sm);padding:5px;font-size:11px;cursor:pointer;color:var(--ink-2)}
+.hfactions button:hover{background:var(--surf-3);color:var(--ink)}
+.hflist{max-height:220px;overflow-y:scroll}
+.hflist::-webkit-scrollbar{width:8px}
+.hflist::-webkit-scrollbar-thumb{background:var(--line-2);border-radius:4px}
+.hflist::-webkit-scrollbar-track{background:var(--surf-3);border-radius:4px}
+.hfitem{display:flex;align-items:center;gap:7px;font-size:12px;padding:4px 3px;color:var(--ink);cursor:pointer;border-radius:4px}
+.hfitem:hover{background:var(--surf-2)}
+.hfempty{font-size:11px;color:var(--ink-3);padding:5px}
+.hfback{position:fixed;inset:0;z-index:7}
 
-.credit { text-align:center; font-size:11px; color:#9a8a72; padding:14px 18px 18px; letter-spacing:.4px; }
-/* ---- sales-rep mobile app ---- */
-.mwrap { max-width:460px; margin:0 auto; min-height:100vh; background:#f4efe6; font-family:'IBM Plex Sans',system-ui,sans-serif; color:#2a2018; padding-bottom:30px; }
-.mtop { display:flex; justify-content:space-between; align-items:center; background:#2a2018; color:#f4efe6; padding:14px 16px; position:sticky; top:0; z-index:5; }
-.mbrand { font-weight:800; letter-spacing:1px; font-size:16px; }
-.mlogo { color:#e0b3b6; }
-.mrep { font-size:11px; opacity:.7; font-weight:500; letter-spacing:2px; }
-.mwh { background:#3a2e22; border:1px solid #54442f; color:#f4efe6; border-radius:8px; padding:8px 10px; font-size:14px; max-width:150px; }
-.mmsg { background:#1b7f4d; color:#fff; text-align:center; padding:10px; font-size:14px; font-weight:600; }
-.mhome { padding:16px; display:flex; flex-direction:column; gap:12px; }
-.mhi { font-size:18px; font-weight:700; margin:6px 2px 4px; }
-.mcard { background:#fff; border:1px solid #d2c2a8; border-radius:14px; padding:18px 16px; text-align:left; display:grid; grid-template-columns:auto 1fr; grid-template-rows:auto auto; column-gap:14px; align-items:center; cursor:pointer; }
-.mcard span { grid-row:1/3; font-size:30px; }
-.mcard b { font-size:16px; }
-.mcard small { color:#6b5a45; font-size:12.5px; }
-.mlink { background:none; border:none; color:#6b5a45; text-decoration:underline; padding:14px; font-size:14px; cursor:pointer; }
-.mview { padding:16px; display:flex; flex-direction:column; gap:8px; }
-.mvhead { display:flex; align-items:center; gap:10px; font-size:18px; font-weight:700; margin-bottom:6px; }
-.mback { background:#e7dccb; border:none; border-radius:8px; width:38px; height:38px; font-size:18px; cursor:pointer; }
-.mlab { font-size:12px; text-transform:uppercase; letter-spacing:.6px; color:#6b5a45; font-weight:600; margin-top:8px; }
-.mfield { width:100%; border:1px solid #d2c2a8; border-radius:10px; padding:13px 12px; font-size:16px; background:#fff; }
-.mfound { background:#fff; border:1px solid #d2c2a8; border-radius:10px; overflow:hidden; }
-.mfrow { padding:13px 12px; border-bottom:1px solid #f0e8d8; font-size:15px; cursor:pointer; }
-.mfrow small { color:#9a8a72; font-size:12px; }
-.mitem { background:#fff; border:1px solid #d2c2a8; border-radius:12px; padding:12px; margin-top:6px; }
-.miname { font-weight:600; font-size:14px; display:flex; align-items:center; gap:6px; }
-.miname small { color:#9a8a72; font-weight:400; }
-.mx { margin-left:auto; background:none; border:none; color:#b3261e; font-size:16px; cursor:pointer; }
-.mqty { display:flex; gap:8px; margin-top:10px; }
-.mstep { flex:1; text-align:center; }
-.mstep span { font-size:11px; color:#6b5a45; }
-.mstep div { display:flex; align-items:center; justify-content:center; gap:6px; margin-top:3px; }
-.mstep button { width:34px; height:34px; border-radius:8px; border:1px solid #d2c2a8; background:#f4efe6; font-size:18px; cursor:pointer; }
-.mstep b { min-width:26px; font-size:16px; }
-.mtot { text-align:right; font-size:12px; color:#6b5a45; margin-top:8px; }
-.mhint { color:#9a8a72; font-size:13px; text-align:center; padding:14px; }
-.mbtn { background:#6b1f24; color:#fff; border:none; border-radius:12px; padding:16px; font-size:16px; font-weight:700; margin-top:16px; cursor:pointer; }
-.mbtn:disabled { opacity:.6; }
-.mbal { background:#fff; border:1px solid #d2c2a8; border-radius:10px; padding:12px; font-size:15px; margin:8px 0; }
-.mledrow { display:flex; justify-content:space-between; align-items:center; background:#fff; border:1px solid #e7dccb; border-radius:10px; padding:11px 12px; margin-top:6px; font-size:14px; }
-.mledrow small { display:block; color:#9a8a72; font-size:11.5px; }
-.ovl { position:fixed; inset:0; background:rgba(42,32,24,.55); z-index:200; display:flex; align-items:flex-start; justify-content:center; overflow:auto; padding:30px 16px; }
-.ovlcard { background:#efe9df; border-radius:12px; width:100%; max-width:800px; box-shadow:0 10px 40px rgba(0,0,0,.3); }
-.ovlbar { display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border-bottom:1px solid #d2c2a8; font-size:14px; color:#2a2018; }
-.invsheet { background:#fff; margin:16px; padding:24px; border-radius:8px; }
-.invhead { display:flex; justify-content:space-between; align-items:flex-start; border-bottom:2px solid #d2c2a8; padding-bottom:12px; }
-.invtable { width:100%; border-collapse:collapse; font-size:12.5px; margin-top:6px; }
-.invtable th, .invtable td { border:1px solid #e0d4bf; padding:6px 8px; text-align:right; }
-.invtable thead th { background:#efe6d6; color:#5b4a3a; }
-.invtable tfoot td { background:#faf6ee; }
-.modcard { background:#fff; border:1.5px solid #d2c2a8; border-radius:12px; padding:22px 20px; width:230px; cursor:pointer; text-align:center; transition:border-color .15s; }
-.modcard:hover { border-color:#6b1f24; background:#fffdf8; }
-.modicon { font-size:34px; margin-bottom:8px; }
-.modname { font-weight:800; letter-spacing:1px; color:#2a2018; font-size:15px; }
-.modsub { font-size:11.5px; color:#6b5a45; margin-top:5px; }
+/* ---- footer / report blocks ---- */
+.footbar{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:14px 22px;font-size:12.5px;color:var(--ink-2);flex-wrap:wrap}
+.ftot{display:flex;gap:16px;flex-wrap:wrap}
+.report{padding:6px 4px}
+.panelgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;padding:6px 20px 20px}
+.panel{background:var(--surf);border:1px solid var(--line);border-radius:var(--r-lg);padding:16px 18px;box-shadow:var(--sh-sm);transition:box-shadow var(--t)}
+.panel:hover{box-shadow:var(--sh)}
+.ptitle{font-size:10.5px;text-transform:uppercase;letter-spacing:.7px;color:var(--ink-3);margin-bottom:11px;font-weight:600}
+.prow{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;padding:7px 0;border-bottom:1px solid var(--line)}
+.prow:last-child{border-bottom:none}
+.prow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;padding:12px 20px 18px}
+.rcard{background:var(--surf);border:1px solid var(--line);border-radius:var(--r-lg);padding:15px 17px;box-shadow:var(--sh-sm)}
+.rl{font-size:10.5px;text-transform:uppercase;letter-spacing:.7px;color:var(--ink-3);margin-bottom:7px;font-weight:600}
+.rv{font-size:24px;font-weight:600;color:var(--ink);letter-spacing:-.4px}
+.rv.sm{font-size:15px;font-weight:600}
+.credit{text-align:center;font-size:11px;color:var(--ink-3);padding:18px}
+
+/* ---- sales-rep mobile ---- */
+.mwrap{max-width:460px;margin:0 auto;min-height:100vh;background:var(--canvas);font-family:'IBM Plex Sans',system-ui,sans-serif;color:var(--ink);padding-bottom:30px}
+.mtop{display:flex;justify-content:space-between;align-items:center;background:var(--brand);color:#fff;padding:14px 16px;position:sticky;top:0;z-index:5}
+.mbrand{font-weight:600;letter-spacing:.3px;font-size:16px}
+.mlogo{color:#f0c9cb}
+.mrep{font-size:11px;opacity:.75;font-weight:500;letter-spacing:1.4px}
+.mwh{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);color:#fff;border-radius:var(--r);padding:8px 10px;font-size:14px;max-width:150px}
+.mmsg{background:var(--ok);color:#fff;text-align:center;padding:11px;font-size:14px;font-weight:500}
+.mhome{padding:16px;display:flex;flex-direction:column;gap:12px}
+.mhi{font-size:19px;font-weight:600;margin:6px 2px 4px}
+.mcard{background:var(--surf);border:1px solid var(--line);border-radius:var(--r-xl);padding:18px 16px;text-align:left;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:14px;align-items:center;cursor:pointer;box-shadow:var(--sh-sm);transition:box-shadow var(--t),transform var(--t)}
+.mcard:active{transform:scale(.99)}
+.mcard:hover{box-shadow:var(--sh)}
+.mcard span{grid-row:1/3;font-size:28px}
+.mcard b{font-size:16px;font-weight:600}
+.mcard small{color:var(--ink-2);font-size:12.5px}
+.mlink{background:none;border:none;color:var(--ink-2);text-decoration:underline;padding:14px;font-size:14px;cursor:pointer}
+.mview{padding:16px;display:flex;flex-direction:column;gap:8px}
+.mvhead{display:flex;align-items:center;gap:10px;font-size:19px;font-weight:600;margin-bottom:6px}
+.mback{background:var(--surf);border:1px solid var(--line-2);border-radius:var(--r);width:38px;height:38px;font-size:17px;cursor:pointer}
+.mlab{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--ink-3);font-weight:600;margin-top:10px}
+.mfield{width:100%;border:1px solid var(--line-2);border-radius:var(--r-lg);padding:13px 12px;font-size:16px;background:var(--surf)}
+.mfield:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-ring)}
+.mfound{background:var(--surf);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden}
+.mfrow{padding:13px 12px;border-bottom:1px solid var(--line);font-size:15px;cursor:pointer}
+.mfrow:last-child{border-bottom:none}
+.mfrow:active{background:var(--surf-2)}
+.mfrow small{color:var(--ink-3);font-size:12px}
+.mitem{background:var(--surf);border:1px solid var(--line);border-radius:var(--r-lg);padding:13px;margin-top:8px;box-shadow:var(--sh-sm)}
+.miname{font-weight:500;font-size:14px;display:flex;align-items:center;gap:6px}
+.miname small{color:var(--ink-3);font-weight:400}
+.mx{margin-left:auto;background:none;border:none;color:var(--bad);font-size:16px;cursor:pointer}
+.mqty{display:flex;gap:8px;margin-top:10px}
+.mstep{flex:1;text-align:center}
+.mstep span{font-size:11px;color:var(--ink-2)}
+.mstep div{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:4px}
+.mstep button{width:34px;height:34px;border-radius:var(--r);border:1px solid var(--line-2);background:var(--surf-2);font-size:17px;cursor:pointer;color:var(--ink)}
+.mstep button:active{background:var(--surf-3)}
+.mstep b{min-width:26px;font-size:16px;font-weight:600}
+.mtot{text-align:right;font-size:12px;color:var(--ink-2);margin-top:8px}
+.mhint{color:var(--ink-3);font-size:13px;text-align:center;padding:16px;line-height:1.5}
+.mbtn{background:var(--brand);color:#fff;border:none;border-radius:var(--r-lg);padding:16px;font-size:16px;font-weight:600;margin-top:16px;cursor:pointer;box-shadow:var(--sh-sm)}
+.mbtn:active{background:var(--brand-dark)}
+.mbtn:disabled{opacity:.5}
+.mbal{background:var(--surf);border:1px solid var(--line);border-radius:var(--r-lg);padding:14px;font-size:15px;margin:8px 0;box-shadow:var(--sh-sm)}
+.mledrow{display:flex;justify-content:space-between;align-items:center;background:var(--surf);border:1px solid var(--line);border-radius:var(--r-lg);padding:12px;margin-top:7px;font-size:14px}
+.mledrow small{display:block;color:var(--ink-3);font-size:11.5px}
+
+/* ---- overlays, invoice sheet, module picker ---- */
+.ovl{position:fixed;inset:0;background:rgba(36,28,23,.5);backdrop-filter:blur(2px);z-index:200;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:32px 16px;animation:fade .18s ease-out}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.ovlcard{background:var(--surf-3);border-radius:var(--r-xl);width:100%;max-width:840px;box-shadow:var(--sh-lg);animation:rise .2s cubic-bezier(.2,.8,.2,1)}
+@keyframes rise{from{transform:translateY(8px);opacity:.6}to{transform:none;opacity:1}}
+.ovlbar{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line-2);font-size:14px;font-weight:500;color:var(--ink)}
+.invsheet{background:var(--surf);margin:16px;padding:26px;border-radius:var(--r-lg)}
+.invhead{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:1px solid var(--line-2);padding-bottom:14px}
+.invtable{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}
+.invtable th,.invtable td{border:1px solid var(--line);padding:7px 9px;text-align:right}
+.invtable thead th{background:var(--surf-2);color:var(--ink-2);font-weight:600}
+.invtable tfoot td{background:var(--surf-2);font-weight:600}
+.modcard{background:var(--surf);border:1px solid var(--line-2);border-radius:var(--r-xl);padding:26px 22px;width:240px;cursor:pointer;text-align:center;box-shadow:var(--sh-sm);transition:border-color var(--t),box-shadow var(--t),transform var(--t)}
+.modcard:hover{border-color:var(--brand);box-shadow:var(--sh);transform:translateY(-2px)}
+.modicon{font-size:32px;margin-bottom:10px}
+.modname{font-weight:600;letter-spacing:.2px;color:var(--ink);font-size:15px}
+.modsub{font-size:12px;color:var(--ink-2);margin-top:6px;line-height:1.5}
 
 @media (max-width:640px){
-  .desc { min-width:150px; max-width:150px; }
-  .desc { left:78px; }
-  .gridwrap { max-height:calc(100vh - 340px); }
+  .desc{min-width:150px;max-width:150px;left:78px}
+  .gridwrap{max-height:calc(100vh - 340px);margin:0 10px}
+  .toolbar{padding:12px 14px 8px}
+  .addpanel{margin:0 10px 12px}
 }
 `;
