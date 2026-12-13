@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useDeferredValue, useRef } from "react";
-import { supabase, kvGet, kvGetMany, kvSet, kvSetBg, kvGetLike, kvGetRange, kvUpsertMany, kvDeleteMany, onStorageError } from "./storage";
+import { supabase, kvGet, kvGetMany, kvSet, kvSetBg, kvGetLike, kvGetRange, kvUpsertMany, kvDeleteMany, onStorageError, onSyncState, flushQueue } from "./storage";
 import * as XLSX from "xlsx";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -1056,6 +1056,67 @@ function Notifications({ items }) {
   );
 }
 
+// ---------- connection / sync state ----------
+function SyncPill() {
+  const [st, setSt] = useState({ pending: 0, online: true });
+  useEffect(() => onSyncState(setSt), []);
+  if (st.online && !st.pending) return null;
+  if (!st.online) return (
+    <span className="livepill lock" title="Entries are being saved on this device and will sync when you are back online">
+      <span className="livedot" /> Offline{st.pending ? ` · ${st.pending} queued` : ""}
+    </span>
+  );
+  return (
+    <button className="livepill lock" onClick={flushQueue} title="Retry now">
+      <span className="livedot" /> Syncing {st.pending}
+    </button>
+  );
+}
+
+// ---------- phone entry: one card per product instead of a 12-column table ----------
+function EntryCards({ rows, move, moves, openCBP, closingCBP, closingPcs, openPcs, setCell, setCellTriple, canEdit }) {
+  const step = (p, dim, delta) => {
+    const cell = (moves[p.code] && moves[p.code][move.key]) || { c: 0, b: 0, p: 0 };
+    setCell(p.code, move.key, dim, Math.max(0, (cell[dim] || 0) + delta));
+  };
+  return (
+    <div className="ecards">
+      {rows.map((p) => {
+        const cell = (moves[p.code] && moves[p.code][move.key]) || { c: 0, b: 0, p: 0 };
+        const od = openCBP(p.code), cd = closingCBP(p.code), cl = closingPcs(p.code);
+        const touched = cell.c || cell.b || cell.p;
+        return (
+          <div key={p.code} className={"ecard2" + (cl < 0 ? " neg" : touched ? " touched" : "")}>
+            <div className="ehead">
+              <div>
+                <div className="ename">{p.desc}</div>
+                <div className="emeta">{p.code} · MRP {p.mrp} · opening {od.c}·{od.b}·{od.p} ({openPcs(p.code)} pcs)</div>
+              </div>
+              <div className={"eclose" + (cl < 0 ? " negtxt" : "")}>
+                <span>{cd.c}·{cd.b}·{cd.p}</span>
+                <small>{cl} pcs</small>
+              </div>
+            </div>
+            <div className="esteps">
+              {[["c", "Case"], ["b", "Box"], ["p", "Pcs"]].map(([dim, label]) => (
+                <div className="estep" key={dim}>
+                  <span>{label}</span>
+                  <div>
+                    <button disabled={!canEdit} onClick={() => step(p, dim, -1)} aria-label={`one less ${label}`}>−</button>
+                    <b style={{ color: cell[dim] ? move.color : undefined }}>{cell[dim] || 0}</b>
+                    <button disabled={!canEdit} onClick={() => step(p, dim, +1)} aria-label={`one more ${label}`}>+</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+      {rows.length === 0 && <div className="mhint">Nothing matches. Clear the search or tick “show all”.</div>}
+    </div>
+  );
+}
+
 // ---------- icon rail: modules + sign-out ----------
 function Rail({ items, onSignOut, email }) {
   return (
@@ -1733,6 +1794,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
           <button className="palhintbtn" onClick={() => setPalOpen(true)} title="Search anything">
             <Ic n="search" s={14} /> Search<span className="palkbd">{isMac ? "⌘K" : "Ctrl K"}</span>
           </button>
+          <SyncPill />
           <PasswordButton email={myEmail} />
         </div>
       </div>
@@ -3530,6 +3592,7 @@ export default function App() {
           <button className="palhintbtn" onClick={() => setPalOpen(true)} title="Search anything">
             <Ic n="search" s={14} /> Search<span className="palkbd">{isMac ? "⌘K" : "Ctrl K"}</span>
           </button>
+          <SyncPill />
           <Notifications items={notifications} />
           <PasswordButton email={myEmail} />
         </div>
@@ -3943,7 +4006,10 @@ export default function App() {
                 Closing carries to tomorrow's opening automatically. Switch movement type with the colored buttons.</>}
           </div>
 
-          <div className="gridwrap" style={openMrpCol ? { minHeight: 460 } : undefined}>
+          <EntryCards rows={rows} move={activeMv} moves={moves} openCBP={openCBP} closingCBP={closingCBP}
+            closingPcs={closingPcs} openPcs={openPcs} setCell={setCell} setCellTriple={setCellTriple} canEdit={canEdit} />
+
+          <div className="gridwrap entrytable" style={openMrpCol ? { minHeight: 460 } : undefined}>
             {openMrpCol && <div className="hfback" onClick={() => setOpenMrpCol(null)} />}
             <table className="grid">
               <thead>
@@ -4705,6 +4771,30 @@ const CSS = `
 .palhintbtn{display:flex;align-items:center;gap:8px;background:var(--surf-2);border:1px solid var(--line-2);border-radius:var(--r-sm);padding:5px 10px;font-size:12px;color:var(--ink-4);min-width:190px}
 .palhintbtn:hover{border-color:#b9c0cc;color:var(--ink-2)}
 .palhintbtn .palkbd{margin-left:auto}
+
+/* ================= phone entry cards ================= */
+.ecards{display:none;flex-direction:column;gap:9px;padding:0 10px 14px}
+.ecard2{background:var(--surf);border:1px solid var(--line);border-radius:var(--r);padding:12px;box-shadow:var(--sh-xs)}
+.ecard2.touched{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-ring)}
+.ecard2.neg{border-color:var(--bad);background:var(--bad-bg)}
+.ehead{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.ename{font-size:14px;font-weight:600;line-height:1.3}
+.emeta{font-size:11.5px;color:var(--ink-4);margin-top:3px;font-variant-numeric:tabular-nums}
+.eclose{text-align:right;flex:none}
+.eclose span{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.eclose small{display:block;font-size:11px;color:var(--ink-4)}
+.esteps{display:flex;gap:8px;margin-top:12px}
+.estep{flex:1;text-align:center}
+.estep span{font-size:11px;color:var(--ink-3)}
+.estep div{display:flex;align-items:center;justify-content:space-between;margin-top:5px;background:var(--surf-2);border:1px solid var(--line-2);border-radius:var(--r-sm);padding:3px}
+.estep button{width:38px;height:38px;border-radius:var(--r-xs);border:none;background:var(--surf);font-size:19px;color:var(--ink);box-shadow:var(--sh-xs)}
+.estep button:active{background:var(--surf-3)}
+.estep button:disabled{opacity:.4}
+.estep b{font-size:17px;font-variant-numeric:tabular-nums;min-width:30px}
+@media (max-width:760px){
+  .entrytable{display:none}
+  .ecards{display:flex}
+}
 
 /* ================= toasts & confirm ================= */
 .toasts{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:400;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}

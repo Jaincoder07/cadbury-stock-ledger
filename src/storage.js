@@ -33,18 +33,83 @@ export async function kvGet(key) {
   return m[key] ?? null;
 }
 
-// write-through; await it when the UI must know it landed
-export async function kvSet(key, value) {
+// ---------------------------------------------------------------------------
+// Offline write queue
+// Warehouse wifi drops. Rather than losing an entry, a failed background write
+// is parked in localStorage (last value per key wins, which is correct here
+// because every kvSet writes the whole object for that key) and replayed when
+// the connection returns. Reads still fail loudly — stale data is worse.
+// ---------------------------------------------------------------------------
+const QKEY = "cad:outbox";
+let queue = (() => { try { return JSON.parse(localStorage.getItem(QKEY) || "{}"); } catch { return {}; } })();
+let netListeners = new Set();
+let flushing = false;
+
+const persistQueue = () => { try { localStorage.setItem(QKEY, JSON.stringify(queue)); } catch { /* storage full or blocked */ } };
+const pendingCount = () => Object.keys(queue).length;
+const notify = () => netListeners.forEach((fn) => fn({ pending: pendingCount(), online: navigator.onLine }));
+
+// subscribe to {pending, online}; returns an unsubscribe
+export const onSyncState = (fn) => { netListeners.add(fn); fn({ pending: pendingCount(), online: navigator.onLine }); return () => netListeners.delete(fn); };
+
+const enqueue = (key, value) => { queue[key] = value; persistQueue(); notify(); };
+
+async function writeNow(key, value) {
   const { error } = await supabase
     .from("kv")
     .upsert({ key, value, updated_at: new Date().toISOString() });
   if (error) throw error;
 }
 
-// fire-and-forget variant for low-stakes writes (config, counts)
-export function kvSetBg(key, value) {
-  kvSet(key, value).catch(report);
+export async function flushQueue() {
+  if (flushing || !navigator.onLine) return;
+  const keys = Object.keys(queue);
+  if (!keys.length) return;
+  flushing = true;
+  for (const key of keys) {
+    const value = queue[key];
+    try {
+      await writeNow(key, value);
+      // only drop it if nothing newer was queued for this key while we waited
+      if (queue[key] === value) { delete queue[key]; persistQueue(); notify(); }
+    } catch {
+      break;   // still offline or the server is unhappy — keep the rest for later
+    }
+  }
+  flushing = false;
+  notify();
 }
+
+if (typeof window !== "undefined") {
+  window.addEventListener("online", () => { notify(); flushQueue(); });
+  window.addEventListener("offline", notify);
+  setInterval(() => { if (pendingCount()) flushQueue(); }, 15000);
+  // one last try before the tab closes
+  window.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && pendingCount()) flushQueue(); });
+}
+
+// write-through; await it when the UI must know it landed
+export async function kvSet(key, value) {
+  try {
+    await writeNow(key, value);
+    if (queue[key] !== undefined) { delete queue[key]; persistQueue(); notify(); }
+  } catch (e) {
+    // park it so the entry isn't lost, then tell the caller it didn't land yet
+    enqueue(key, value);
+    throw e;
+  }
+}
+
+// fire-and-forget variant for low-stakes writes (config, counts, movements)
+export function kvSetBg(key, value) {
+  if (!navigator.onLine) { enqueue(key, value); return; }
+  writeNow(key, value)
+    .then(() => { if (queue[key] !== undefined) { delete queue[key]; persistQueue(); notify(); } })
+    .catch((e) => { enqueue(key, value); report(e); });
+}
+
+// what the queue is holding, for the UI
+export const queuedKeys = () => Object.keys(queue);
 
 // fetch all keys in a lexicographic range (keys end in YYYY-MM-DD, so date ranges work)
 export async function kvGetRange(fromKey, toKey) {
