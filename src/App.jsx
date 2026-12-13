@@ -2935,19 +2935,6 @@ export default function App() {
     return () => window.removeEventListener("hashchange", read);
   }, [allowedWh.join("|")]);
 
-  // ---- notifications ----
-  const notifications = useMemo(() => {
-    const out = [];
-    if (prevBlocked) out.push({ tone: "bad", title: `Report missing for ${fmtDate(prevDate)}`, body: `${wh} can't move on until that day's report is generated.`, run: () => setDate(prevDate) });
-    if (locked && !reported) out.push({ tone: "warn", title: `${fmtDate(date)} is locked but has no report`, body: "Generate it to close the day properly.", run: () => setTab("report") });
-    const neg = (products || []).filter((p) => closingPcs(p.code) < 0).length;
-    if (neg) out.push({ tone: "bad", title: `${neg} item${neg > 1 ? "s" : ""} closing negative`, body: `In ${wh} on ${fmtDate(date)}.`, run: () => { setTab("entry"); setOnlyNeg(true); setShowZero(true); } });
-    const diffs = (products || []).filter((p) => { const ct = counts[p.code]; if (!ct) return false; return toPcs(ct.c, ct.b, ct.p, p.pcsCase, p.pcsOuter) !== closingPcs(p.code); }).length;
-    if (diffs) out.push({ tone: "warn", title: `${diffs} count difference${diffs > 1 ? "s" : ""}`, body: "Physical count doesn't match the system.", run: () => setTab("stocktake") });
-    if (isAdmin && reported && locked) out.push({ tone: "ok", title: `${fmtDate(date)} closed`, body: `Closing value ${inr(totals.closeCost)} · ${(products || []).length} products.`, run: () => setTab("report") });
-    return out;
-  }, [prevBlocked, prevDate, locked, reported, products, closingPcs, counts, wh, date, isAdmin, totals]);
-
   // ---- shared MRP column filter (Excel-style, used on every product table) ----
   const [mrpSel, setMrpSel] = useState(null);        // array of MRP strings, or null = all
   const [openMrpCol, setOpenMrpCol] = useState(null);
@@ -3016,6 +3003,19 @@ export default function App() {
     });
     return out.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "bad" ? -1 : 1));
   }, [products, closingPcs, moves, counts]);
+
+  // ---- notifications ----
+  const notifications = useMemo(() => {
+    const out = [];
+    if (prevBlocked) out.push({ tone: "bad", title: `Report missing for ${fmtDate(prevDate)}`, body: `${wh} can't move on until that day's report is generated.`, run: () => setDate(prevDate) });
+    if (locked && !reported) out.push({ tone: "warn", title: `${fmtDate(date)} is locked but has no report`, body: "Generate it to close the day properly.", run: () => setTab("report") });
+    const neg = (products || []).filter((p) => closingPcs(p.code) < 0).length;
+    if (neg) out.push({ tone: "bad", title: `${neg} item${neg > 1 ? "s" : ""} closing negative`, body: `In ${wh} on ${fmtDate(date)}.`, run: () => { setTab("entry"); setOnlyNeg(true); setShowZero(true); } });
+    const diffs = (products || []).filter((p) => { const ct = counts[p.code]; if (!ct) return false; return toPcs(ct.c, ct.b, ct.p, p.pcsCase, p.pcsOuter) !== closingPcs(p.code); }).length;
+    if (diffs) out.push({ tone: "warn", title: `${diffs} count difference${diffs > 1 ? "s" : ""}`, body: "Physical count doesn't match the system.", run: () => setTab("stocktake") });
+    if (isAdmin && reported && locked) out.push({ tone: "ok", title: `${fmtDate(date)} closed`, body: `Closing value ${inr(totals.closeCost)} · ${(products || []).length} products.`, run: () => setTab("report") });
+    return out;
+  }, [prevBlocked, prevDate, locked, reported, products, closingPcs, counts, wh, date, isAdmin, totals]);
 
   // ---- stock-take summary ----
   const stTotals = useMemo(() => {
