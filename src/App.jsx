@@ -1409,6 +1409,17 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
 
   const saveParties = (v) => { setParties(v); kvSet(K_PARTIES, v).catch((e) => setDbErr(String(e))); };
   const saveCompany = (v) => { setCompany(v); kvSet(K_COMPANY, v).catch((e) => setDbErr(String(e))); };
+  const approvePayment = (p) => {
+    const list = payments.map((x) => (x.id === p.id ? { ...x, approved: { by: myEmail, at: new Date().toISOString() } } : x));
+    savePayments(list);
+    toastUndo(`${inr(p.amount)} from ${partyName(p.partyId)} posted to the ledger`,
+      () => savePayments(payments.map((x) => (x.id === p.id ? { ...x, approved: null } : x))));
+  };
+  const unapprovePayment = (p) => {
+    const list = payments.map((x) => (x.id === p.id ? { ...x, approved: null } : x));
+    savePayments(list);
+    toastUndo(`${inr(p.amount)} removed from the ledger`, () => savePayments(payments));
+  };
   const savePayments = (v) => { setPayments(v); kvSet(K_PAYMENTS, v).catch((e) => setDbErr(String(e))); };
   const saveCnotes = (v) => { setCnotes(v); kvSet(K_CNOTES, v).catch((e) => setDbErr(String(e))); };
   const saveInvoices = async (v) => { setInvoices(v); await kvSet(invoicesKey(wh), v); };
@@ -1441,8 +1452,8 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
   const rateEx = (it) => lineRate(it) / (1 + gstPct(it) / 100);
   const nextNo = (list, pfx) => { const nums = (list || []).map((i) => parseInt(String(i.no).replace(/\D/g, ""), 10) || 0); return pfx + "-" + String((nums.length ? Math.max(...nums) : 0) + 1).padStart(4, "0"); };
 
-  const newInvoice = () => setEditing({ kind: "invoice", id: "inv_" + Date.now(), no: nextNo(invoices, "INV"), date: todayStr(), partyId: "", warehouse: wh, items: [], note: "", posted: null, soId: null });
-  const newSO = () => setEditing({ kind: "so", id: "so_" + Date.now(), no: nextNo(sos, "SO"), date: todayStr(), partyId: "", warehouse: wh, items: [], note: "", status: "open" });
+  const newInvoice = () => setEditing({ kind: "invoice", id: "inv_" + Date.now(), no: nextNo(invoices, "INV"), date: todayStr(), partyId: "", warehouse: wh, items: [], note: "", posted: null, soId: null, by: myEmail });
+  const newSO = () => setEditing({ kind: "so", id: "so_" + Date.now(), no: nextNo(sos, "SO"), date: todayStr(), partyId: "", warehouse: wh, items: [], note: "", status: "open", by: myEmail });
   // one item-wise credit note; "restock" decides whether it adds stock back via Edit/Cancel
   const newReturn = () => setEditing({ kind: "return", id: "cn_" + Date.now(), no: nextNo(cnotes, "CN"), date: todayStr(), partyId: "", warehouse: wh, type: "return", restock: true, items: [], note: "", posted: null });
   const openDoc = (kind, doc) => setEditing({ kind, ...JSON.parse(JSON.stringify(doc)) });
@@ -1480,7 +1491,9 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
   const psFiltered = useMemo(() => { const q = dPickQuery.trim().toLowerCase(); if (!q) return [];
     return (products || []).filter((p) => p.desc.toLowerCase().includes(q) || p.code.toLowerCase().includes(q)).slice(0, 8); }, [dPickQuery, products]);
   // amount paid against an invoice, and its outstanding balance
-  const paidFor = (invId) => payments.filter((p) => p.invoiceId === invId).reduce((a, p) => a + (Number(p.amount) || 0), 0);
+  // a payment counts only once accounts have approved it — reps raise drafts
+  const payApproved = (p) => !!p.approved;
+  const paidFor = (invId) => payments.filter((p) => p.invoiceId === invId && payApproved(p)).reduce((a, p) => a + (Number(p.amount) || 0), 0);
   // pending (not fully paid) invoices for a party, across all warehouses
   const loadPending = async (pid) => {
     if (!pid) { setPayPending([]); return; }
@@ -1707,7 +1720,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
       const p = parties.find((x) => x.id === pid);
       if (p && Number(p.opening)) tx.push({ date: "0000-00-00", type: "Opening", ref: "", debit: p.opening > 0 ? p.opening : 0, credit: p.opening < 0 ? -p.opening : 0 });
       invAll.forEach((i) => tx.push({ date: i.date, type: "Invoice", ref: `${i.no} · ${i._w}`, debit: docTotal(i), credit: 0, doc: i, kind: "invoice" }));
-      payments.filter((x) => x.partyId === pid).forEach((x) => tx.push({ date: x.date, type: "Payment", ref: `${x.mode || "Receipt"}${invAll.find((i) => i.id === x.invoiceId) ? " · " + invAll.find((i) => i.id === x.invoiceId).no : ""}`, debit: 0, credit: Number(x.amount) || 0, doc: x, kind: "payment" }));
+      payments.filter((x) => x.partyId === pid && payApproved(x)).forEach((x) => tx.push({ date: x.date, type: "Payment", ref: `${x.mode || "Receipt"}${invAll.find((i) => i.id === x.invoiceId) ? " · " + invAll.find((i) => i.id === x.invoiceId).no : ""}`, debit: 0, credit: Number(x.amount) || 0, doc: x, kind: "payment" }));
       // only APPROVED (issued) credit notes affect the ledger — drafts await accounts approval
       cnotes.filter((x) => x.partyId === pid && (x.posted || x.approved)).forEach((x) => tx.push({ date: x.date, type: "Credit Note", ref: x.no || "", debit: 0, credit: (x.items && x.items.length) ? docTotal(x) : (Number(x.amount) || 0), doc: x, kind: "return" }));
       tx.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
@@ -2012,6 +2025,11 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
           <div className="toolbar">
             <button className="ghost2" onClick={() => setEditing(null)}><Ic n="back" s={14} /> Back</button>
             <div className="ptitle" style={{ margin: 0, fontSize: 14, color: "#2a2018", fontWeight: 600 }}>{editing.no} <span className="dim" style={{ fontWeight: 400 }}>· {editing.kind === "so" ? "Sales Order" : editing.kind === "return" ? "Return" : "Invoice"}</span></div>
+            {editing.by && (
+              <span className="byline" title={editing.by}>
+                <Ic n="users" s={12} /> {editing.kind === "so" ? "taken by" : "raised by"} <b>{String(editing.by).split("@")[0]}</b>
+              </span>
+            )}
             {editing.kind === "return"
               ? (editing.approved
                   ? <span className="oktxt" style={{ fontSize: 12 }}>✓ approved by {String(editing.approved.by || "").split("@")[0]}</span>
@@ -2136,8 +2154,9 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
       {!editing && view === "so" && (
         <div className="report">
           <div className="toolbar"><div className="ptitle" style={{ margin: 0, fontSize: 13, fontWeight: 600, color: "#2a2018" }}>Sales Orders — {wh}</div><div className="spacer" />{!ro && <button className="save" onClick={newSO}>+ New Sales Order</button>}</div>
-          <ListTable rows={sos} cols={["No.", "Party", "Date", "Items", "Value", "Status"]}
-            render={(so) => [so.no, partyName(so.partyId), fmtDate(so.date), so.items.length, inr(docTotal(so)), (() => { const li = invOfSO(so); return li ? <span className="oktxt">invoiced · {li.no}</span> : <span className="dim">open</span>; })()]}
+          <ListTable rows={sos} cols={["No.", "Party", "Date", "Items", "Value", "Taken by", "Status"]}
+            render={(so) => [so.no, partyName(so.partyId), fmtDate(so.date), so.items.length, inr(docTotal(so)),
+              so.by ? String(so.by).split("@")[0] : <span className="dim">office</span>, (() => { const li = invOfSO(so); return li ? <span className="oktxt">invoiced · {li.no}</span> : <span className="dim">open</span>; })()]}
             onOpen={(so) => openDoc("so", so)} onView={(so) => openPreview(so, "so")} onPDF={(so) => docPDF(so, "", "SO", false, "so")} />
         </div>
       )}
@@ -2162,14 +2181,24 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
                 const amt = Number(payForm.amount);
                 if (!(amt > 0)) { toastErr("Enter an amount."); return; }
                 if (inv && amt > inv._bal + 0.5) { toastErr(`That is more than the invoice balance of ${inr(inv._bal)}.`); return; }
-                savePayments([...payments, { ...payForm, amount: amt }]); setPayForm(null); setPayPending([]);
+                savePayments([...payments, { ...payForm, amount: amt, by: myEmail, approved: { by: myEmail, at: new Date().toISOString() } }]);
+                setPayForm(null); setPayPending([]);
                 toastOk(`Payment of ${inr(amt)} recorded`);
               }}>Save</button>
               <button className="ghost2" onClick={() => { setPayForm(null); setPayPending([]); }}>Cancel</button>
             </div></div>
           )}
-          <ListTable rows={payments} cols={["Date", "Party", "Invoice", "Amount", "Mode"]}
-            render={(x) => [fmtDate(x.date), partyName(x.partyId), (invoices.find((i) => i.id === x.invoiceId)?.no) || x.invoiceId || "—", inr(x.amount), x.mode]}
+          <div className="hint" style={{ paddingTop: 0 }}>
+            Payments collected by sales reps arrive as <b>pending</b>. They only reduce the party's balance once accounts approve them.
+          </div>
+          <ListTable rows={payments} cols={["Date", "Party", "Invoice", "Amount", "Mode", "Collected by", "Status"]}
+            render={(x) => [fmtDate(x.date), partyName(x.partyId), (invoices.find((i) => i.id === x.invoiceId)?.no) || x.invoiceId || "—", inr(x.amount), x.mode,
+              (x.by || "office").split("@")[0],
+              x.approved
+                ? <span className="oktxt">✓ approved</span>
+                : <span className="exctxt"><Ic n="clock" s={12} /> pending</span>]}
+            onOpen={!ro ? (x) => (x.approved ? unapprovePayment(x) : approvePayment(x)) : null}
+            openLabel={(x) => (x.approved ? "Un-approve" : "Approve")}
             onView={(x) => openPreview(x, "payment")} onPDF={(x) => docPDF({ ...x, no: x.no || "RCPT-" + String(x.id || "").replace(/^pay_/, "") }, "", "Receipt", true, "payment")}
             onDelete={isAdmin ? (x) => { const prev = payments; savePayments(payments.filter((y) => y.id !== x.id)); toastUndo(`Payment of ${inr(x.amount)} deleted`, () => savePayments(prev)); } : null} />
         </div>
@@ -2459,7 +2488,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
 }
 
 // generic list table for the invoicing module
-function ListTable({ rows, cols, render, onOpen, onView, onPDF, onDelete }) {
+function ListTable({ rows, cols, render, onOpen, onView, onPDF, onDelete, openLabel }) {
   return (
     <div className="gridwrap" style={{ maxHeight: "none" }}>
       <table className="grid">
@@ -2469,7 +2498,7 @@ function ListTable({ rows, cols, render, onOpen, onView, onPDF, onDelete }) {
             <tr key={r.id || ri}>
               {render(r).map((cell, i) => <td key={i} className={i === 0 ? "stick code mono" : (i === 1 ? "stick desc" : "num")}>{cell}</td>)}
               <td className="inp" style={{ whiteSpace: "nowrap" }}>
-                {onOpen && <button className="unct" onClick={() => onOpen(r)}>Open</button>}
+                {onOpen && <button className="unct" onClick={() => onOpen(r)}>{openLabel ? openLabel(r) : "Open"}</button>}
                 {onView && <button className="unct" style={{ marginLeft: 6 }} onClick={() => onView(r)}><Ic n="eye" s={14} /> View</button>}
                 {onPDF && <button className="unct" style={{ marginLeft: 6 }} onClick={() => onPDF(r)} title="Download PDF"><Ic n="download" s={14} /></button>}
                 {onDelete && <button className="unct del" style={{ marginLeft: 6 }} onClick={() => onDelete(r)}>✕</button>}
@@ -2535,7 +2564,7 @@ function SalesRepMobile({ allowedWh, wh, setWh, products, config, myEmail, signO
     if (!pid) { setPayPending([]); return; }
     let list = [];
     for (const w of allowedWh) { const inv = (await kvGet(invoicesKey(w))) || []; list = list.concat(inv.filter((i) => i.partyId === pid).map((i) => ({ ...i, _w: w }))); }
-    const paid = (id) => payments.filter((p) => p.invoiceId === id).reduce((a, p) => a + (Number(p.amount) || 0), 0);
+    const paid = (id) => payments.filter((p) => p.invoiceId === id && p.approved).reduce((a, p) => a + (Number(p.amount) || 0), 0);
     const total = (i) => (i.items || []).reduce((a, it) => a + toPcs(it.c, it.b, it.p, it.pcsCase, it.pcsOuter) * (Number(it.rate) || 0), 0);
     setPayPending(list.map((i) => ({ ...i, _bal: total(i) - paid(i.id) })).filter((i) => i._bal > 0.01));
   };
@@ -2545,7 +2574,7 @@ function SalesRepMobile({ allowedWh, wh, setWh, products, config, myEmail, signO
     const inv = payPending.find((i) => i.id === payInv);
     if (inv && amt > inv._bal + 0.5) return flash("Amount exceeds balance");
     setBusy(true);
-    try { const next = [...payments, { id: "pay_" + Date.now(), date: todayStr(), partyId: payParty, invoiceId: payInv, amount: amt, mode: payMode, by: myEmail }]; await kvSet(K_PAYMENTS, next); setPayments(next); flash("Payment recorded ✓"); setPayParty(""); setPayInv(""); setPayAmt(""); setPayPending([]); setView("home"); } catch (e) { flash("Save failed"); }
+    try { const next = [...payments, { id: "pay_" + Date.now(), date: todayStr(), partyId: payParty, invoiceId: payInv, amount: amt, mode: payMode, by: myEmail, approved: null }]; await kvSet(K_PAYMENTS, next); setPayments(next); flash("Sent to accounts for approval ✓"); setPayParty(""); setPayInv(""); setPayAmt(""); setPayPending([]); setView("home"); } catch (e) { flash("Save failed"); }
     setBusy(false);
   };
 
@@ -2577,8 +2606,11 @@ function SalesRepMobile({ allowedWh, wh, setWh, products, config, myEmail, signO
       const p = parties.find((x) => x.id === pid);
       if (p && Number(p.opening)) tx.push({ date: "0000-00-00", type: "Opening", debit: p.opening > 0 ? p.opening : 0, credit: p.opening < 0 ? -p.opening : 0 });
       invAll.forEach((i) => tx.push({ date: i.date, type: `Invoice ${i.no}`, debit: total(i), credit: 0 }));
-      payments.filter((x) => x.partyId === pid).forEach((x) => tx.push({ date: x.date, type: "Payment", debit: 0, credit: Number(x.amount) || 0 }));
-      cnotes.filter((x) => x.partyId === pid).forEach((x) => tx.push({ date: x.date, type: x.type === "return" ? "Return" : "Credit Note", debit: 0, credit: x.type === "return" ? total(x) : (Number(x.amount) || 0) }));
+      payments.filter((x) => x.partyId === pid && x.approved).forEach((x) => tx.push({ date: x.date, type: "Payment", debit: 0, credit: Number(x.amount) || 0 }));
+      cnotes.filter((x) => x.partyId === pid && (x.posted || x.approved)).forEach((x) => tx.push({ date: x.date, type: x.type === "return" ? "Return" : "Credit Note", debit: 0, credit: (x.items && x.items.length) ? total(x) : (Number(x.amount) || 0) }));
+      // what the rep has sent in but accounts hasn't cleared yet, shown separately
+      const waiting = payments.filter((x) => x.partyId === pid && !x.approved).reduce((a, x) => a + (Number(x.amount) || 0), 0);
+      if (waiting) tx.push({ date: "9999-99-99", type: "Awaiting approval", debit: 0, credit: 0, pending: waiting });
       tx.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
       let bal = 0; tx.forEach((t) => { bal += t.debit - t.credit; t.balance = bal; });
       setLRows(tx);
@@ -2710,13 +2742,25 @@ function SalesRepMobile({ allowedWh, wh, setWh, products, config, myEmail, signO
           {busy && <div className="mhint">Loading…</div>}
           {lRows && (
             <>
-              <div className="mbal">Balance: <b className={lRows.length && lRows[lRows.length - 1].balance > 0 ? "negtxt" : "oktxt"}>{inr(Math.abs(lRows.length ? lRows[lRows.length - 1].balance : 0))} {lRows.length && lRows[lRows.length - 1].balance >= 0 ? "Dr" : "Cr"}</b></div>
-              {lRows.slice().reverse().map((t, i) => (
-                <div className="mledrow" key={i}>
-                  <div><b>{t.type}</b><small>{t.date === "0000-00-00" ? "Opening" : fmtDate(t.date)}</small></div>
-                  <div className={t.debit ? "" : "oktxt"}>{t.debit ? inr(t.debit) : "− " + inr(t.credit)}</div>
-                </div>
-              ))}
+              {(() => {
+                const posted = lRows.filter((t) => !t.pending);
+                const pend = lRows.find((t) => t.pending);
+                const bal = posted.length ? posted[posted.length - 1].balance : 0;
+                return (<>
+                  <div className="mbal">Balance: <b className={bal > 0 ? "negtxt" : "oktxt"}>{inr(Math.abs(bal))} {bal >= 0 ? "Dr" : "Cr"}</b></div>
+                  {pend && (
+                    <div className="mbal" style={{ borderColor: "var(--warn-line)", background: "var(--warn-bg)" }}>
+                      <span className="exctxt">{inr(pend.pending)} collected, waiting for accounts to approve — not in the balance yet</span>
+                    </div>
+                  )}
+                  {posted.slice().reverse().map((t, i) => (
+                    <div className="mledrow" key={i}>
+                      <div><b>{t.type}</b><small>{t.date === "0000-00-00" ? "Opening" : fmtDate(t.date)}</small></div>
+                      <div className={t.debit ? "" : "oktxt"}>{t.debit ? inr(t.debit) : "− " + inr(t.credit)}</div>
+                    </div>
+                  ))}
+                </>);
+              })()}
               {lRows.length === 0 && <div className="mhint">No transactions.</div>}
             </>
           )}
@@ -4886,6 +4930,8 @@ const CSS = `
 
 .tabctx{display:flex;align-items:center;gap:7px;padding:6px 0 6px 10px;margin-left:6px;border-left:1px solid var(--line)}
 .tabctx .whsel{max-width:160px}
+.byline{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--ink-3);background:var(--surf-3);border-radius:999px;padding:3px 10px}
+.byline b{font-weight:600;color:var(--ink-2)}
 .daygrp{display:flex;align-items:center;gap:6px}
 .daygrp .save{padding:6px 11px}
 .daydone{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:500;color:var(--ok);background:var(--ok-bg);border:1px solid var(--ok-line);border-radius:999px;padding:4px 11px}
