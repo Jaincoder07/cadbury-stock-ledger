@@ -1250,6 +1250,46 @@ function Donut({ parts, size = 118 }) {
   );
 }
 
+// ---------- the day's state and its one next action, kept to a single control ----------
+function DayControl({ locked, reported, saving, genning, blocked, isAdmin, onSave, onReport, onReopen }) {
+  const [menu, setMenu] = useState(false);
+  const done = locked && reported;
+  return (
+    <div className="daygrp">
+      {!locked && (
+        <button className="save" onClick={onSave} disabled={saving || blocked}
+          title={blocked ? "Generate the previous day's report first" : "Lock this day so it can't be edited"}>
+          {saving ? "Saving…" : <><Ic n="lock" s={13} /> Save &amp; lock</>}
+        </button>
+      )}
+      {locked && !reported && (
+        <button className="save pulse" onClick={onReport} disabled={genning} title="Generate the daily PDF report">
+          {genning ? "Generating…" : <><Ic n="file" s={13} /> Generate report</>}
+        </button>
+      )}
+      {done && <span className="daydone" title="This day is locked and its report has been generated"><Ic n="check" s={13} /> Day closed</span>}
+      {locked && (
+        <div style={{ position: "relative" }}>
+          <button className="ghost2 icon" onClick={() => setMenu((v) => !v)} title="More">⋯</button>
+          {menu && <>
+            <div className="hfback" onClick={() => setMenu(false)} />
+            <div className="daymenu">
+              <button className="profitem" onClick={() => { setMenu(false); onReport(); }} disabled={genning}>
+                <Ic n="file" s={14} /> {reported ? "Generate report again" : "Generate report"}
+              </button>
+              {isAdmin && (
+                <button className="profitem danger" onClick={() => { setMenu(false); onReopen(); }} disabled={saving || genning}>
+                  <Ic n="refresh" s={14} /> Reopen day
+                </button>
+              )}
+            </div>
+          </>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ---------- icon rail: modules + sign-out ----------
 function Rail({ items, onSignOut, email, role }) {
   const [menu, setMenu] = useState(false);
@@ -3777,6 +3817,12 @@ export default function App() {
             <button className="ghost icon" onClick={() => setDate(addDays(date, +1))} title="Next day">›</button>
           </div>
           <button className="ghost2 icon" onClick={exportAll} title="Download all tabs as one Excel file"><Ic n="download" s={14} /></button>
+          {(tab === "entry" || tab === "stocktake") && (
+            isViewer
+              ? <span className="lockpill"><Ic n="eye" s={13} /> View only</span>
+              : <DayControl locked={locked} reported={reported} saving={saving} genning={genning}
+                  blocked={prevBlocked} isAdmin={isAdmin} onSave={save} onReport={generateReport} onReopen={reopenDay} />
+          )}
         </div>
       </div>
 
@@ -4688,27 +4734,6 @@ export default function App() {
         </div>
       )}
 
-      {!shared && (tab === "entry" || tab === "stocktake") && <div className="daybar-space" />}
-      {!shared && (tab === "entry" || tab === "stocktake") && (
-        <div className="daybar">
-          <span className={"livepill" + (locked ? " lock" : "")} title={locked ? "This day is locked" : "This day is open for entry"}>
-            <span className="livedot" />{locked ? `Locked · ${fmtDate(date)}` : `Open · ${fmtDate(date)}`}
-          </span>
-          {isViewer
-            ? <span className="lockpill"><Ic n="eye" s={13} /> View only</span>
-            : !locked && <span className="saved">✓ auto-saved</span>}
-          <div className="spacer" />
-          {!isViewer && <>
-            {!locked && <button className="save" onClick={save} disabled={saving || prevBlocked} title="Lock this day so it can't be edited">{saving ? "Saving…" : "Save & lock day"}</button>}
-            {locked && isAdmin && <button className="ghost2" onClick={reopenDay} disabled={saving || genning}>Reopen day</button>}
-            <button className={"save" + (locked && !reported ? " pulse" : "")} onClick={generateReport}
-              disabled={!locked || genning} title={locked ? "Generate the daily PDF report" : "Save & lock the day first"}>
-              {genning ? "Generating…" : reported ? <>✓ Report generated</> : <><Ic n="file" s={14} /> Generate report</>}
-            </button>
-          </>}
-        </div>
-      )}
-
       <div className="credit">An app by Jain Ankit and Co, Chartered Accountants</div>
       </div>
       </div>
@@ -4841,12 +4866,11 @@ const CSS = `
 
 .tabctx{display:flex;align-items:center;gap:7px;padding:6px 0 6px 10px;margin-left:6px;border-left:1px solid var(--line)}
 .tabctx .whsel{max-width:160px}
-/* pinned to the viewport, clear of the rail — sticky can't work here because
-   the content column establishes its own scroll context */
-.daybar{position:fixed;left:var(--rail-w);right:0;bottom:0;z-index:25;display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--surf);border-top:1px solid var(--line-2);box-shadow:0 -3px 14px rgba(20,24,30,.07)}
-.daybar .saved{font-size:12px}
-.daybar-space{height:56px}
-@media (max-width:640px){ .daybar{padding:9px 10px;gap:7px;flex-wrap:wrap} .daybar-space{height:72px} }
+.daygrp{display:flex;align-items:center;gap:6px}
+.daygrp .save{padding:6px 11px}
+.daydone{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:500;color:var(--ok);background:var(--ok-bg);border:1px solid var(--ok-line);border-radius:999px;padding:4px 11px}
+.daymenu{position:absolute;top:calc(100% + 5px);right:0;z-index:70;background:var(--surf);border:1px solid var(--line-2);border-radius:var(--r);box-shadow:var(--sh-lg);width:206px;padding:5px}
+.daymenu .profitem:disabled{opacity:.45}
 /* ================= toolbars / filters ================= */
 .toolbar{display:flex;gap:9px;align-items:center;padding:11px 12px 8px;flex-wrap:wrap}
 .search{flex:1;min-width:200px;padding:6px 11px;border:1px solid var(--line-2);border-radius:var(--r-sm);background:var(--surf);font-size:12.5px;color:var(--ink)}
