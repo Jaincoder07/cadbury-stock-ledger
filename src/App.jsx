@@ -106,13 +106,17 @@ const skuPricing = (mrp, cfg, ourMargin) => {
   const rd = retail / (1 + ourMargin / 100);
   const cost = rd / (1 + g);
   // Standard wholesale price uses the DIVISOR form (Excel: Standard SP = MRP / (1 + std%)),
-  // which equals the retailer SP. Actual deal discounts on invoices use MRP x (1 - actual%).
-  const ws = mrp / (1 + normWs(cfg.ws ?? SKU_DEFAULTS.ws) / 100);
+  // which equals the retailer SP. An ACTUAL deal discount is a straight cut off MRP
+  // (Excel: Net = MRP x (1 - actual%)). Profit follows the actual whenever one is set.
+  const stdPct = normWs(cfg.ws ?? SKU_DEFAULTS.ws);
+  const actPct = (cfg.wsActual != null && cfg.wsActual !== "") ? normWs(cfg.wsActual) : null;
+  const wsStd = mrp / (1 + stdPct / 100);
+  const ws = actPct != null ? mrp * (1 - actPct / 100) : wsStd;
   const retailNet = retail / (1 + g);        // retail sale value per pc, ex-GST
   const wsNet = ws / (1 + g);                // wholesale sale value per pc, ex-GST
   const profitR = retailNet - cost;          // retail sale profit per pc, ex-GST
   const profitW = wsNet - cost;              // wholesale sale profit per pc, ex-GST
-  return { retail, rd, cost, ws, retailNet, wsNet, profitR, profitW };
+  return { retail, rd, cost, ws, wsStd, stdPct, actPct, retailNet, wsNet, profitR, profitW };
 };
 const mvKey = (wh, date) => `cad:mv:${wh}:${date}`;       // movements for a warehouse-day
 const openKey = (wh, date) => `cad:open:${wh}:${date}`;   // opening snapshot (carry)
@@ -733,8 +737,11 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
       }));
       return best;
     };
+    const cfgAct = config.perSku[code]?.wsActual;
     return (partyId && scan(invoices.filter((i) => i.partyId === partyId)))
-        ?? scan(invoices) ?? std;
+        ?? scan(invoices)
+        ?? (cfgAct != null && cfgAct !== "" ? normWs(cfgAct) : null)
+        ?? std;
   };
   const partyName = (id) => parties.find((x) => x.id === id)?.name || "—";
 
@@ -2140,13 +2147,13 @@ export default function App() {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(st), "Stock Take");
 
     // Configuration
-    const cf = [["Code", "Product", "MRP", "Box/Case", "Pcs/Box", "Pcs/Case", "Margin", "GST %", "Retails", "RD", "Cost ex-GST", "WS %", "WS Rate", "Cost/Case", "Profit/Pc Retail", "Profit/Pc WS"]];
+    const cf = [["Code", "Product", "MRP", "Box/Case", "Pcs/Box", "Pcs/Case", "Margin", "GST %", "Retails", "RD", "Cost ex-GST", "WS % (std)", "Actual %", "WS Rate", "Cost/Case", "Profit/Pc Retail", "Profit/Pc WS"]];
     ps.forEach((p) => {
       const cfg = config.perSku[p.code] || {};
       const pr = skuPricing(p.mrp, cfg, config.ourMargin);
       cf.push([p.code, p.desc, p.mrp, p.pcsOuter > 0 ? +(p.pcsCase / p.pcsOuter).toFixed(2) : "", p.pcsOuter, p.pcsCase,
         normMargin(cfg.margin ?? SKU_DEFAULTS.margin), cfg.gst ?? SKU_DEFAULTS.gst, +pr.retail.toFixed(2), +pr.rd.toFixed(2), +pr.cost.toFixed(2),
-        normWs(cfg.ws ?? SKU_DEFAULTS.ws), +pr.ws.toFixed(2), +(pr.cost * p.pcsCase).toFixed(2), +pr.profitR.toFixed(2), +pr.profitW.toFixed(2)]);
+        normWs(cfg.ws ?? SKU_DEFAULTS.ws), (pr.actPct == null ? "" : pr.actPct), +pr.ws.toFixed(2), +(pr.cost * p.pcsCase).toFixed(2), +pr.profitR.toFixed(2), +pr.profitW.toFixed(2)]);
     });
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(cf), "Configuration");
 
@@ -3120,7 +3127,8 @@ export default function App() {
                   <th className="num">Retails</th>
                   <th className="num">RD</th>
                   <th className="num closing">Cost ex-GST</th>
-                  {fth("WS %", null, "ws", "")}
+                  {fth("WS %", "std", "ws", "")}
+                  <th className="num">Actual %</th>
                   <th className="num">WS Rate</th>
                   <th className="num">Cost/Case</th>
                   <th className="num closing">Profit/Pc<br /><span>Retail</span></th>
@@ -3167,6 +3175,10 @@ export default function App() {
                       {editing && isAdmin
                         ? <td className="inp"><DecCell value={normWs(cfg.ws ?? SKU_DEFAULTS.ws)} suffix="%" onChange={(v) => setSkuCfg(p.code, "ws", v)} /></td>
                         : <td className="num dim">{normWs(cfg.ws ?? SKU_DEFAULTS.ws)}%</td>}
+                      {editing && isAdmin
+                        ? <td className="inp"><DecCell value={pr.actPct ?? ""} suffix="%" onChange={(v) => setSkuCfg(p.code, "wsActual", v)} /></td>
+                        : <td className={"num " + (pr.actPct == null ? "dim" : (pr.actPct > pr.stdPct ? "negtxt" : "oktxt"))}>
+                            {pr.actPct == null ? "— std —" : pr.actPct + "%"}</td>}
                       <td className="num">{pr.ws.toFixed(2)}</td>
                       <td className="num dim">{(pr.cost * p.pcsCase).toFixed(2)}</td>
                       <td className={"num closing " + (pr.profitR < 0 ? "negtxt" : "oktxt")}>{pr.profitR.toFixed(2)}</td>
