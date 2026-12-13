@@ -8,10 +8,6 @@ import autoTable from "jspdf-autotable";
 const WAREHOUSES_DEFAULT = ["Main Warehouse"];
 
 // movement columns the client uses
-const VIEW_TITLES = {
-  invoices: "Invoices", so: "Sales orders", payments: "Payments", credit: "Credit notes & returns",
-  ledger: "Party ledger", parties: "Parties", settings: "Firm / GST setup",
-};
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
 const TAB_TITLES = {
   dashboard: "Dashboard", entry: "Daily entry", stocktake: "Stock take", report: "Stock report",
@@ -1945,19 +1941,19 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
       <div className="brandband">
         <div className="bb-left">
           <div className="bb-name">Anchor</div>
-          <div className="bb-sub">Kwality Ventures · Wholesale invoicing</div>
+          <div className="bb-rule" />
+          <div className="bb-firm">
+            <span className="bb-firm-n">Kwality Ventures</span>
+            <span className="bb-firm-s">Wholesale invoicing</span>
+          </div>
         </div>
         <div className="spacer" />
+        <select className="whsel" value={wh} onChange={(e) => setWh(e.target.value)} title="Warehouse">{allowedWh.map((w) => <option key={w}>{w}</option>)}</select>
+        <span className="bb-sep" />
         <button className="palhintbtn" onClick={() => setPalOpen(true)} title="Search anything">
-          <Ic n="search" s={14} /> Search<span className="palkbd">{isMac ? "⌘K" : "Ctrl K"}</span>
+          <Ic n="search" s={14} /><span className="palkbd">{isMac ? "⌘K" : "Ctrl K"}</span>
         </button>
         <SyncPill />
-      </div>
-
-      <div className="topbar">
-        <div className="title">{editing ? (editing.kind === "so" ? "Sales order" : editing.kind === "return" ? "Credit note" : "Invoice") : (VIEW_TITLES[view] || "Wholesale")}</div>
-        <select className="whsel" value={wh} onChange={(e) => setWh(e.target.value)} title="Warehouse">{allowedWh.map((w) => <option key={w}>{w}</option>)}</select>
-        <div className="spacer" />
       </div>
 
       {!editing && (
@@ -3732,23 +3728,17 @@ export default function App() {
         </div>
       )}
 
-      {/* ===== fixed brand band ===== */}
+      {/* ===== fixed brand bar: identity on the left, context on the right ===== */}
       <div className="brandband">
         <div className="bb-left">
           <div className="bb-name">Anchor</div>
-          <div className="bb-sub">Kwality Ventures · Mondelez Distribution</div>
+          <div className="bb-rule" />
+          <div className="bb-firm">
+            <span className="bb-firm-n">Kwality Ventures</span>
+            <span className="bb-firm-s">Mondelez Distribution</span>
+          </div>
         </div>
         <div className="spacer" />
-        <button className="palhintbtn" onClick={() => setPalOpen(true)} title="Search anything">
-          <Ic n="search" s={14} /> Search<span className="palkbd">{isMac ? "⌘K" : "Ctrl K"}</span>
-        </button>
-        <SyncPill />
-        <Notifications items={notifications} />
-      </div>
-
-      {/* ===== context bar ===== */}
-      <div className="topbar">
-        <div className="title">{TAB_TITLES[tab] || "Anchor"}</div>
         <select className="whsel" value={wh} title="Warehouse"
           onChange={(e) => { setWh(e.target.value); try { localStorage.setItem("cad:lastwh", e.target.value); } catch { /* ignore */ } e.target.blur(); }}
           onKeyDown={(e) => { if (e.altKey || e.metaKey || e.ctrlKey) e.preventDefault(); }}>
@@ -3756,12 +3746,11 @@ export default function App() {
         </select>
         {(tab === "entry" || tab === "stocktake" || tab === "report") && (
           <span className={"livepill" + (locked ? " lock" : "")} title={locked ? "This day is locked" : "This day is open for entry"}>
-            <span className="livedot" />{locked ? "Day locked" : "Day open"}
+            <span className="livedot" />{locked ? "Locked" : "Open"}
           </span>
         )}
-        <div className="spacer" />
-        <div className="controls">
-          {date !== todayStr() && <button className="ghost" onClick={() => setDate(todayStr())}>Today</button>}
+        {date !== todayStr() && <button className="ghost" onClick={() => setDate(todayStr())}>Today</button>}
+        <div className="dategroup">
           <button className="ghost icon" onClick={() => setDate(addDays(date, -1))} title="Previous day">‹</button>
           <label className="datechip" title="Pick a date"
             onClick={() => { try { dateRef.current.showPicker(); } catch { dateRef.current.focus(); } }}>
@@ -3770,6 +3759,12 @@ export default function App() {
           </label>
           <button className="ghost icon" onClick={() => setDate(addDays(date, +1))} title="Next day">›</button>
         </div>
+        <span className="bb-sep" />
+        <button className="palhintbtn" onClick={() => setPalOpen(true)} title="Search anything">
+          <Ic n="search" s={14} /><span className="palkbd">{isMac ? "⌘K" : "Ctrl K"}</span>
+        </button>
+        <SyncPill />
+        <Notifications items={notifications} />
       </div>
 
       {shared && (
@@ -4804,12 +4799,39 @@ const CSS = `
 .unsaved{color:var(--bad);font-size:11.5px}
 .lockpill{color:var(--warn);background:var(--warn-bg);font-size:11.5px;font-weight:500;padding:4px 10px;border-radius:999px;display:inline-flex;align-items:center;gap:5px}
 
-.brandband{display:flex;align-items:center;gap:10px;padding:9px 16px;background:var(--surf);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:30}
-.bb-left{min-width:0}
-.bb-name{font-size:15px;font-weight:600;letter-spacing:-.2px;line-height:1.15}
-.bb-sub{font-size:11px;color:var(--ink-4);line-height:1.3}
-.topbar{position:sticky;top:46px;z-index:29}
-.tabs{position:sticky;top:91px;z-index:28}
+/* ---- one fixed maroon bar: identity left, context right ---- */
+.brandband{display:flex;align-items:center;gap:9px;padding:0 14px;height:52px;background:var(--acc);color:#fff;position:sticky;top:0;z-index:30;box-shadow:0 1px 0 rgba(0,0,0,.08);flex-wrap:nowrap;overflow:hidden}
+.bb-left{display:flex;align-items:center;gap:12px;flex:none;white-space:nowrap}
+.bb-name{font-size:16.5px;font-weight:600;letter-spacing:2.4px;text-transform:uppercase;line-height:1;color:#fff;white-space:nowrap}
+.bb-rule{width:1px;height:24px;background:rgba(255,255,255,.28);flex:none}
+.bb-firm{display:flex;flex-direction:column;line-height:1.25;white-space:nowrap}
+.bb-firm-n{font-size:12.5px;font-weight:500;color:rgba(255,255,255,.95);letter-spacing:.2px;white-space:nowrap}
+.bb-firm-s{font-size:10.5px;color:rgba(255,255,255,.62);letter-spacing:.3px;white-space:nowrap}
+.brandband > *{flex:none}
+.brandband .spacer{flex:1 1 auto;min-width:8px}
+@media (max-width:1180px){ .bb-rule,.bb-firm{display:none} }
+@media (max-width:760px){ .brandband .palhintbtn,.brandband .bb-sep{display:none} }
+.bb-sep{width:1px;height:20px;background:rgba(255,255,255,.22);margin:0 2px}
+.dategroup{display:flex;align-items:center;gap:0}
+.dategroup .ghost.icon{border-radius:0;border-left-width:0;border-right-width:0}
+.dategroup .ghost.icon:first-child{border-radius:var(--r-sm) 0 0 var(--r-sm);border-left-width:1px}
+.dategroup .ghost.icon:last-child{border-radius:0 var(--r-sm) var(--r-sm) 0;border-right-width:1px}
+.dategroup .datechip{border-radius:0}
+/* controls sitting on the maroon bar */
+.brandband .whsel,.brandband .ghost,.brandband .datechip,.brandband .palhintbtn{
+  background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.26);color:#fff}
+.brandband .whsel:hover,.brandband .ghost:hover,.brandband .datechip:hover,.brandband .palhintbtn:hover{
+  background:rgba(255,255,255,.2);border-color:rgba(255,255,255,.4);color:#fff}
+.brandband .whsel option{color:var(--ink)}
+.brandband .palhintbtn{min-width:0;gap:6px}
+.brandband .palkbd{border-color:rgba(255,255,255,.3);color:rgba(255,255,255,.8);margin-left:0}
+.brandband .livepill{background:rgba(255,255,255,.14);color:#fff}
+.brandband .livepill.lock{background:rgba(255,255,255,.14);color:#ffd9a3}
+.brandband .livedot{background:#8ff0bb}
+.brandband .livepill.lock .livedot{background:#ffc46b}
+.brandband .notedot{border-color:var(--acc)}
+.brandband .ghost.hasnotes{border-color:rgba(255,255,255,.5)}
+.tabs{position:sticky;top:52px;z-index:28}
 /* ================= sub tabs ================= */
 .tabs{display:flex;align-items:center;gap:3px;padding:0 14px;background:var(--surf);border-bottom:1px solid var(--line-2);overflow-x:auto}
 .tab{background:none;border:none;font-size:13px;font-weight:500;color:var(--ink-2);padding:11px 12px 10px;border-bottom:2.5px solid transparent;margin-bottom:-1px;white-space:nowrap;border-radius:var(--r-sm) var(--r-sm) 0 0}
