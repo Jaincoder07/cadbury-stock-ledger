@@ -827,16 +827,8 @@ function Ic({ n, s = 16, style }) {
   );
 }
 
-// a movement colour -> the two zebra tints used behind its input columns
-const zoneTints = (hex) => {
-  const h = hex.replace("#", "");
-  const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
-  return {
-    "--movetint": `rgba(${r},${g},${b},0.055)`,
-    "--movetint2": `rgba(${r},${g},${b},0.095)`,
-    "--movehead": hex,
-  };
-};
+// the active movement's colour, used for that zone's header text and rule
+const zoneTints = (hex) => ({ "--movehead": hex });
 
 // ---------- toasts: a tiny store any handler can call, no prop drilling ----------
 const Toaster = (() => {
@@ -4724,10 +4716,10 @@ const CSS = `
 .lockpill{color:var(--warn);background:var(--warn-bg);font-size:11.5px;font-weight:500;padding:4px 10px;border-radius:999px;display:inline-flex;align-items:center;gap:5px}
 
 /* ================= sub tabs ================= */
-.tabs{display:flex;align-items:center;gap:17px;padding:0 16px;background:var(--surf);border-bottom:1px solid var(--line);overflow-x:auto}
-.tab{background:none;border:none;font-size:12.5px;color:var(--ink-3);padding:9px 0;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
-.tab:hover{color:var(--ink)}
-.tab.on{color:var(--acc);border-bottom-color:var(--acc);font-weight:500}
+.tabs{display:flex;align-items:center;gap:3px;padding:0 14px;background:var(--surf);border-bottom:1px solid var(--line-2);overflow-x:auto}
+.tab{background:none;border:none;font-size:13px;font-weight:500;color:var(--ink-2);padding:11px 12px 10px;border-bottom:2.5px solid transparent;margin-bottom:-1px;white-space:nowrap;border-radius:var(--r-sm) var(--r-sm) 0 0}
+.tab:hover{color:var(--ink);background:var(--surf-3)}
+.tab.on{color:var(--acc);border-bottom-color:var(--acc);font-weight:600;background:var(--acc-bg)}
 
 /* ================= toolbars / filters ================= */
 .toolbar{display:flex;gap:9px;align-items:center;padding:11px 12px 8px;flex-wrap:wrap}
@@ -4778,8 +4770,8 @@ const CSS = `
 .dim{color:var(--ink-4)}
 .cbp{text-align:center;font-family:var(--fm);font-variant-numeric:tabular-nums;color:var(--ink-2)}
 .grp{text-align:center}
-.closing{background:var(--ok-bg) !important;font-weight:600}
-.grid thead th.closing{background:#dcefe4;color:var(--ok)}
+.closing{font-weight:600;color:#0f5c3c}
+.grid thead th.closing{color:#0f5c3c}
 .inp{padding:2px 4px;text-align:center}
 .ncell{width:48px;border:1px solid var(--line-2);border-radius:var(--r-xs);padding:3px;text-align:center;font-size:12px;background:var(--surf);font-variant-numeric:tabular-nums;color:var(--ink)}
 .ncell:hover{border-color:#b9c0cc}
@@ -4806,30 +4798,21 @@ const CSS = `
 .unct.del{color:var(--bad);border-color:var(--bad-line)}
 .unct.del:hover{background:var(--bad-bg);border-color:var(--bad)}
 
-/* ---- column-group grading (opening / movement / closing) ---- */
-.grid thead tr.grouphead th{padding:6px 9px 3px;font-size:9.5px;letter-spacing:.7px;text-transform:uppercase;font-weight:600;border-bottom:none;background:var(--head);color:var(--ink-4);text-align:center}
-.grid thead tr.grouphead th.zopen{color:#5b6472;box-shadow:inset 0 2px 0 #b9c0cc}
-.grid thead tr.grouphead th.zmove{color:var(--movehead);box-shadow:inset 0 2px 0 var(--movehead)}
-.grid thead tr.grouphead th.zclose{color:var(--ok);box-shadow:inset 0 2px 0 var(--ok)}
+/* ---- column-group grading: marked by headers, rules and dividers, not fills ---- */
+.grid thead tr.grouphead th{padding:7px 9px 4px;font-size:10.5px;letter-spacing:.8px;text-transform:uppercase;font-weight:700;border-bottom:none;background:var(--head);color:var(--ink-3);text-align:center}
+.grid thead tr.grouphead th.zopen{color:#49546a;box-shadow:inset 0 3px 0 #8f99a8}
+.grid thead tr.grouphead th.zmove{color:var(--movehead);box-shadow:inset 0 3px 0 var(--movehead)}
+.grid thead tr.grouphead th.zclose{color:#0f5c3c;box-shadow:inset 0 3px 0 #17794f}
+.grid thead tr.grouphead th.zdiff{color:#946108;box-shadow:inset 0 3px 0 #e0a21a}
 .grid thead tr.grouphead th.zblank{box-shadow:none}
-.grid thead tr.subhead th{padding-top:3px}
-td.zopen{background:#f7f9fb}
-.grid thead th.zopen{background:#e8edf3}
-.grid tbody tr:nth-child(even) td.zopen{background:#f2f5f9}
-td.zmove{background:var(--movetint)}
-.grid thead th.zmove{background:var(--movetint2)}
-.grid tbody tr:nth-child(even) td.zmove{background:var(--movetint2)}
-td.zclose{background:#e9f6ef;font-weight:600;color:#126544}
-.grid thead th.zclose{background:#dcefe4;color:#126544}
-.grid tbody tr:nth-child(even) td.zclose{background:#e2f2e9}
-td.zdiff{background:#fcfaf5}
-.grid thead th.zdiff{background:#f6f0e2;color:#946108}
-.grid tbody tr:nth-child(even) td.zdiff{background:#f8f5ed}
-.grid thead tr.grouphead th.zdiff{color:#946108;box-shadow:inset 0 2px 0 #e0a21a}
-.zedge{border-left:1px solid var(--line-2)}
+.grid thead tr.subhead th{padding-top:4px}
+.grid thead th.zmove{color:var(--movehead)}
+.grid thead th.zclose{color:#0f5c3c}
+.grid thead th.zdiff{color:#946108}
+.zedge,.grid thead th.zedge{border-left:1px solid var(--line-2)}
+td.zclose{font-weight:600;color:#0f5c3c}
+.grid tbody tr.rneg td.zclose{color:var(--bad)}
 .grid tbody tr:hover td{background:var(--acc-bg)}
-.grid tbody tr:hover td.zclose{background:#f3ebee;color:#8e2630}
-.grid tbody tr.rneg td.zclose,.grid tbody tr.rneg:nth-child(even) td.zclose{background:var(--bad-bg);color:var(--bad)}
 
 /* ================= split layout: table + rail ================= */
 .kv{display:flex;justify-content:space-between;gap:10px;padding:6px 13px;font-size:12px;border-bottom:1px solid #f4f5f8}
