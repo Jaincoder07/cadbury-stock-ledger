@@ -4893,7 +4893,7 @@ const CSS = `
 .lockpill{color:var(--warn);background:var(--warn-bg);font-size:11.5px;font-weight:500;padding:4px 10px;border-radius:999px;display:inline-flex;align-items:center;gap:5px}
 
 /* ---- one fixed maroon bar: identity left, context right ---- */
-.brandband{display:flex;align-items:center;gap:9px;padding:0 14px;height:52px;background:var(--acc);color:#fff;position:sticky;top:0;z-index:30;box-shadow:0 1px 0 rgba(0,0,0,.08);flex-wrap:nowrap;overflow:hidden}
+.brandband{display:flex;align-items:center;gap:9px;padding:0 14px;height:52px;background:var(--acc);color:#fff;position:sticky;top:0;z-index:30;box-shadow:0 1px 0 rgba(0,0,0,.08);flex-wrap:nowrap}
 .bb-left{display:flex;align-items:center;gap:12px;flex:none;white-space:nowrap}
 .bb-name{font-size:16.5px;font-weight:600;letter-spacing:2.4px;text-transform:uppercase;line-height:1;color:#fff;white-space:nowrap}
 .bb-rule{width:1px;height:24px;background:rgba(255,255,255,.28);flex:none}
@@ -4903,6 +4903,7 @@ const CSS = `
 .brandband > *{flex:none}
 .brandband .spacer{flex:1 1 auto;min-width:8px}
 @media (max-width:1180px){ .bb-rule,.bb-firm{display:none} }
+@media (max-width:980px){ .tabs{overflow-x:auto} }
 @media (max-width:760px){ .brandband .palhintbtn,.brandband .bb-sep{display:none} }
 .bb-sep{width:1px;height:20px;background:rgba(255,255,255,.22);margin:0 2px}
 .dategroup{display:flex;align-items:center;gap:0}
@@ -4926,7 +4927,7 @@ const CSS = `
 .brandband .ghost.hasnotes{border-color:rgba(255,255,255,.5)}
 .tabs{position:sticky;top:52px;z-index:28}
 /* ================= sub tabs ================= */
-.tabs{display:flex;align-items:center;gap:3px;padding:0 14px;background:var(--surf);border-bottom:1px solid var(--line-2);overflow-x:auto}
+.tabs{display:flex;align-items:center;gap:3px;padding:0 14px;background:var(--surf);border-bottom:1px solid var(--line-2)}
 .tab{background:none;border:none;font-size:13px;font-weight:500;color:var(--ink-2);padding:11px 12px 10px;border-bottom:2.5px solid transparent;margin-bottom:-1px;white-space:nowrap;border-radius:var(--r-sm) var(--r-sm) 0 0}
 .tab:hover{color:var(--ink);background:var(--surf-3)}
 .tab.on{color:var(--acc);border-bottom-color:var(--acc);font-weight:600;background:var(--acc-bg)}
