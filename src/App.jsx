@@ -245,7 +245,7 @@ async function resolveOpening(whName, d, prods) {
 
 // ---------- dashboard aggregation ----------
 function aggWarehouse(prods, open, mvs, config) {
-  let openVal = 0, closeVal = 0, costVal = 0, neg = 0, withStock = 0;
+  let openVal = 0, closeVal = 0, costVal = 0, openCost = 0, soldCost = 0, soldMrp = 0, neg = 0, withStock = 0;
   const mvTot = {}; MOVES.forEach((m) => (mvTot[m.key] = 0));
   const list = [];
   prods.forEach((p) => {
@@ -261,12 +261,19 @@ function aggWarehouse(prods, open, mvs, config) {
     costVal += cl * skuPricing(p.mrp, config.perSku[p.code] || {}, config.ourMargin).cost;
     if (cl < 0) neg++;
     if (cl > 0) withStock++;
-    const out = mv && mv.out ? toPcs(mv.out.c, mv.out.b, mv.out.p, p.pcsCase, p.pcsOuter) : 0;
-    list.push({ code: p.code, desc: p.desc, cl, val: cl * p.mrp, out });
+    const cost = skuPricing(p.mrp, config.perSku[p.code] || {}, config.ourMargin).cost;
+    const pcsOut = (k) => (mv && mv[k] ? toPcs(mv[k].c, mv[k].b, mv[k].p, p.pcsCase, p.pcsOuter) : 0);
+    const out = pcsOut("out"), whole = pcsOut("whole"), retail = pcsOut("retail");
+    const soldPcs = out + whole + retail;
+    soldCost += soldPcs * cost;
+    soldMrp += soldPcs * p.mrp;
+    openCost += o * cost;
+    list.push({ code: p.code, desc: p.desc, cl, val: cl * p.mrp, costVal: cl * cost, out, whole, retail, sold: soldPcs, mrp: p.mrp });
   });
-  const topOut = list.filter((x) => x.out > 0).sort((a, b) => b.out - a.out).slice(0, 5);
-  const topVal = list.filter((x) => x.val > 0).sort((a, b) => b.val - a.val).slice(0, 5);
-  return { openVal, closeVal, costVal, mvTot, neg, withStock, total: prods.length, topOut, topVal };
+  const topOut = list.filter((x) => x.sold > 0).sort((a, b) => b.sold - a.sold).slice(0, 6);
+  const topVal = list.filter((x) => x.val > 0).sort((a, b) => b.val - a.val).slice(0, 6);
+  const negList = list.filter((x) => x.cl < 0).sort((a, b) => a.cl - b.cl).slice(0, 8);
+  return { openVal, closeVal, costVal, openCost, soldCost, soldMrp, mvTot, neg, withStock, total: prods.length, topOut, topVal, negList };
 }
 
 // ---------- login screen ----------
@@ -1113,6 +1120,100 @@ function EntryCards({ rows, move, moves, openCBP, closingCBP, closingPcs, openPc
         );
       })}
       {rows.length === 0 && <div className="mhint">Nothing matches. Clear the search or tick “show all”.</div>}
+    </div>
+  );
+}
+
+// ---------- tiny chart primitives (hand-drawn SVG, no chart library) ----------
+function TrendChart({ series, height = 150, onPick, active }) {
+  // series: [{date, out, in}]  — outward is the area, inward the dotted line
+  const [hover, setHover] = useState(null);
+  if (!series || series.length === 0) return <div className="chartempty">No movement recorded in this period.</div>;
+  const W = 760, H = height, PL = 8, PR = 8, PT = 12, PB = 22;
+  const max = Math.max(1, ...series.map((d) => Math.max(d.out, d.in)));
+  const x = (i) => PL + (i * (W - PL - PR)) / Math.max(1, series.length - 1);
+  const y = (v) => PT + (H - PT - PB) * (1 - v / max);
+  const line = (key) => series.map((d, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(d[key]).toFixed(1)}`).join(" ");
+  const area = `${line("out")} L${x(series.length - 1).toFixed(1)},${y(0)} L${x(0).toFixed(1)},${y(0)} Z`;
+  const show = hover != null ? series[hover] : series[series.length - 1];
+  return (
+    <div className="chartwrap">
+      <div className="charthead">
+        <div>
+          <div className="chartval">{show.out.toLocaleString("en-IN")} <small>pcs out</small></div>
+          <div className="chartsub">{fmtDate(show.date)}{show.in ? ` · ${show.in.toLocaleString("en-IN")} in` : ""}</div>
+        </div>
+        <div className="chartlegend">
+          <span><i className="sw out" /> Outward</span>
+          <span><i className="sw inw" /> Inward</span>
+        </div>
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="chartsvg"
+        onMouseLeave={() => setHover(null)}>
+        <defs>
+          <linearGradient id="gout" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="var(--acc)" stopOpacity="0.18" />
+            <stop offset="100%" stopColor="var(--acc)" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        {[0.25, 0.5, 0.75].map((g) => <line key={g} x1={PL} x2={W - PR} y1={PT + (H - PT - PB) * g} y2={PT + (H - PT - PB) * g} className="gl" />)}
+        <path d={area} fill="url(#gout)" />
+        <path d={line("out")} className="pout" />
+        <path d={line("in")} className="pin" />
+        {series.map((d, i) => (
+          <g key={d.date}>
+            <rect x={x(i) - (W / series.length) / 2} y={0} width={W / series.length} height={H} fill="transparent"
+              onMouseEnter={() => setHover(i)} onClick={() => onPick?.(d.date)} style={{ cursor: onPick ? "pointer" : "default" }} />
+            {(hover === i || d.date === active) && <line x1={x(i)} x2={x(i)} y1={PT} y2={H - PB} className="cursorline" />}
+            {(hover === i || d.date === active) && <circle cx={x(i)} cy={y(d.out)} r="3.5" className="dot" />}
+          </g>
+        ))}
+        {series.map((d, i) => (i % Math.ceil(series.length / 7) === 0 || i === series.length - 1)
+          ? <text key={"t" + d.date} x={x(i)} y={H - 6} className="xlab" textAnchor={i === 0 ? "start" : i === series.length - 1 ? "end" : "middle"}>{d.date.slice(8)}/{d.date.slice(5, 7)}</text>
+          : null)}
+      </svg>
+    </div>
+  );
+}
+
+function BarList({ rows, fmt, onPick, tone }) {
+  const max = Math.max(1, ...rows.map((r) => Math.abs(r.v)));
+  return (
+    <div className="barlist">
+      {rows.map((r, i) => (
+        <button key={i} className="barrow" onClick={() => onPick?.(r)} disabled={!onPick}>
+          <span className="blabel" title={r.label}>{r.label}{r.sub && <small> · {r.sub}</small>}</span>
+          <span className="btrack"><i style={{ width: `${(Math.abs(r.v) / max) * 100}%`, background: tone === "bad" ? "var(--bad)" : tone === "warn" ? "#e0a21a" : "var(--acc)" }} /></span>
+          <span className="bval">{fmt(r.v)}</span>
+        </button>
+      ))}
+      {rows.length === 0 && <div className="chartempty">Nothing to show.</div>}
+    </div>
+  );
+}
+
+function Donut({ parts, size = 118 }) {
+  const total = parts.reduce((a, p) => a + p.v, 0);
+  const R = size / 2, r = R - 13, C = 2 * Math.PI * r;
+  let acc = 0;
+  return (
+    <div className="donutwrap">
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+        <circle cx={R} cy={R} r={r} className="dbg" strokeWidth="13" fill="none" />
+        {total > 0 && parts.map((p, i) => {
+          const len = (p.v / total) * C;
+          const el = <circle key={i} cx={R} cy={R} r={r} fill="none" stroke={p.color} strokeWidth="13"
+            strokeDasharray={`${len} ${C - len}`} strokeDashoffset={-acc} transform={`rotate(-90 ${R} ${R})`} />;
+          acc += len; return el;
+        })}
+        <text x={R} y={R - 2} className="dnum" textAnchor="middle">{total.toLocaleString("en-IN")}</text>
+        <text x={R} y={R + 13} className="dlab" textAnchor="middle">pcs moved</text>
+      </svg>
+      <div className="dlegend">
+        {parts.map((p, i) => (
+          <div key={i}><i style={{ background: p.color }} /><span>{p.label}</span><b>{p.v.toLocaleString("en-IN")}</b></div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -3026,6 +3127,45 @@ export default function App() {
     return () => { alive = false; };
   }, [tab, dashWh, date, profile, allowedWh, config]);
 
+  // ---- movement trend for the dashboard chart ----
+  const [trendDays, setTrendDays] = useState(14);
+  const [trend, setTrend] = useState(null);
+  useEffect(() => {
+    if (tab !== "dashboard" || !profile || allowedWh.length === 0) return;
+    const targets = dashWh === "ALL" ? allowedWh : allowedWh.includes(dashWh) ? [dashWh] : allowedWh;
+    let alive = true;
+    (async () => {
+      setTrend(null);
+      try {
+        const from = addDays(date, -(trendDays - 1));
+        const perWh = await Promise.all(targets.map(async (w) => {
+          const [prods, rows] = await Promise.all([
+            kvGet(prodKey(w)),
+            kvGetRange(mvKey(w, from), mvKey(w, date)),
+          ]);
+          const byCode = {}; (prods || []).forEach((p) => (byCode[p.code] = p));
+          return rows.map((r) => {
+            const d = r.key.slice(-10);
+            let out = 0, inn = 0;
+            Object.entries(r.value || {}).forEach(([code, mv]) => {
+              const p = byCode[code]; if (!p || !mv) return;
+              const pcs = (k) => (mv[k] ? toPcs(mv[k].c, mv[k].b, mv[k].p, p.pcsCase, p.pcsOuter) : 0);
+              out += pcs("out") + pcs("whole") + pcs("retail");
+              inn += pcs("in") + pcs("edit");
+            });
+            return { date: d, out, in: inn };
+          });
+        }));
+        if (!alive) return;
+        const merged = {};
+        for (let i = 0; i < trendDays; i++) { const d = addDays(from, i); merged[d] = { date: d, out: 0, in: 0 }; }
+        perWh.flat().forEach((r) => { if (merged[r.date]) { merged[r.date].out += r.out; merged[r.date].in += r.in; } });
+        setTrend(Object.values(merged));
+      } catch { if (alive) setTrend([]); }
+    })();
+    return () => { alive = false; };
+  }, [tab, dashWh, date, trendDays, profile, allowedWh]);
+
   // ---- monthly report data ----
   const [month, setMonth] = useState(todayStr().slice(0, 7));
   const [monthly, setMonthly] = useState(null);  // {baseOpen, baseDate, sums, days}
@@ -3636,52 +3776,119 @@ export default function App() {
                 </select>
               )}
             </div>
-            {!dash ? <div className="hint">Loading dashboard…</div> : (
+            {!dash ? (
+              <div className="hero">
+                {[0, 1, 2].map((i) => <div className="hcard" key={i}><div className="hl">Loading…</div><div className="hv sm dim">—</div></div>)}
+              </div>
+            ) : (() => {
+              const closeCost = sum("costVal"), openCost = sum("openCost");
+              const delta = closeCost - openCost;
+              const pct = openCost ? (delta / openCost) * 100 : 0;
+              const soldPcs = mvSum("out") + mvSum("whole") + mvSum("retail");
+              const negAll = (dash || []).flatMap((x) => (x.negList || []).map((t) => ({ ...t, w: x.w })))
+                .sort((a, b) => a.cl - b.cl).slice(0, 6);
+              const moveParts = MOVES.filter((m) => mvSum(m.key) > 0).map((m) => ({ label: m.label, v: mvSum(m.key), color: m.color }));
+              return (
               <>
-                <div className="rcards">
-                  <div className="rcard"><div className="rl">Closing Stock Value (MRP)</div><div className="rv">{inr(sum("closeVal"))}</div></div>
-                  <div className="rcard"><div className="rl">Stock Value at Cost</div><div className="rv">{inr(sum("costVal"))}</div></div>
-                  <div className="rcard"><div className="rl">Opening Value</div><div className="rv sm" style={{ fontSize: 18 }}>{inr(sum("openVal"))}</div></div>
-                  <div className="rcard"><div className="rl">SKUs in Stock</div><div className="rv">{sum("withStock")}<span className="rsub"> / {sum("total")}</span></div></div>
-                  <div className="rcard"><div className="rl">Negative Stock Items</div><div className="rv" style={{ color: sum("neg") > 0 ? "#b3261e" : "#1b7f4d" }}>{sum("neg")}</div></div>
-                </div>
-                <div className="rcards" style={{ paddingTop: 0 }}>
-                  {MOVES.map((m) => (
-                    <div className="rcard" key={m.key}><div className="rl">{m.label} (pcs)</div><div className="rv sm" style={{ color: m.color, fontSize: 20 }}>{mvSum(m.key)}</div></div>
-                  ))}
-                </div>
-                <div className="panelgrid">
-                  <div className="panel">
-                    <div className="ptitle">Top 5 — Today's Stock Out</div>
-                    {topOut.length === 0 && <div className="dim" style={{ fontSize: 12 }}>No outward movement today.</div>}
-                    {topOut.map((t) => (
-                      <div className="prow" key={t.w + t.code}>
-                        <span>{t.desc}{consolidated && <span className="dim"> · {t.w}</span>}</span><b>{t.out} pcs</b>
-                      </div>
-                    ))}
+                <div className="hero">
+                  <div className="hcard primary">
+                    <div className="hl"><Ic n="box" s={13} /> Closing stock value <span className="dim">at cost, ex-GST</span></div>
+                    <div className="hv">{inr(closeCost)}
+                      <span className={"delta " + (Math.abs(pct) < 0.01 ? "flat" : delta > 0 ? "up" : "dn")}>
+                        {Math.abs(pct) < 0.01 ? "no change" : `${delta > 0 ? "▲" : "▼"} ${Math.abs(pct).toFixed(1)}%`}
+                      </span>
+                    </div>
+                    <div className="hsub">Opened at {inr(openCost)} · {inr(sum("closeVal"))} at MRP</div>
                   </div>
-                  <div className="panel">
-                    <div className="ptitle">Top 5 — Holdings by Value (MRP)</div>
-                    {topVal.map((t) => (
-                      <div className="prow" key={t.w + t.code}>
-                        <span>{t.desc}{consolidated && <span className="dim"> · {t.w}</span>}</span><b>{inr(t.val)}</b>
-                      </div>
-                    ))}
+                  <div className="hcard">
+                    <div className="hl"><Ic n="rupee" s={13} /> Sold today</div>
+                    <div className="hv sm">{inr(sum("soldMrp"))}</div>
+                    <div className="hsub">{soldPcs.toLocaleString("en-IN")} pcs · cost {inr(sum("soldCost"))}</div>
                   </div>
+                  <div className={"hcard" + (sum("neg") > 0 ? " clickable" : "")}
+                    onClick={() => { if (sum("neg") > 0) { setTab("entry"); setOnlyNeg(true); setShowZero(true); } }}>
+                    <div className="hl"><Ic n="warn" s={13} /> Needs attention</div>
+                    <div className="hv sm" style={{ color: sum("neg") > 0 ? "var(--bad)" : "var(--ok)" }}>
+                      {sum("neg")} <span style={{ fontSize: 14, fontWeight: 400, color: "var(--ink-4)" }}>negative</span>
+                    </div>
+                    <div className="hsub">{sum("withStock")} of {sum("total")} SKUs carry stock{sum("neg") > 0 ? " · click to fix" : ""}</div>
+                  </div>
+                </div>
+
+                <div className="dashgrid" style={{ gridTemplateColumns: "minmax(0,2fr) minmax(0,1fr)" }}>
+                  <div className="panelbox">
+                    <div className="pbhead">
+                      Movement trend <span className="sub">{consolidated ? "all warehouses" : dashWh}</span>
+                      <div className="seg">
+                        {[7, 14, 30].map((d) => (
+                          <button key={d} className={trendDays === d ? "on" : ""} onClick={() => setTrendDays(d)}>{d}d</button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="pbbody">
+                      {!trend ? <div className="chartempty">Loading…</div>
+                        : <TrendChart series={trend} active={date} onPick={(d) => setDate(d)} />}
+                    </div>
+                  </div>
+
+                  <div className="panelbox">
+                    <div className="pbhead">Today's movement <span className="sub">by type</span></div>
+                    <div className="pbbody">
+                      {moveParts.length === 0
+                        ? <div className="chartempty">Nothing moved today.</div>
+                        : <Donut parts={moveParts} />}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="dashgrid">
+                  <div className="panelbox">
+                    <div className="pbhead">Top movers <span className="sub">today, by pieces</span></div>
+                    <div className="pbbody">
+                      <BarList
+                        rows={mergeTop("topOut", "sold").map((t) => ({ label: t.desc, sub: consolidated ? t.w : null, v: t.sold, code: t.code }))}
+                        fmt={(v) => `${v.toLocaleString("en-IN")} pcs`}
+                        onPick={(r) => { setQuery(r.code); setTab("report"); }} />
+                    </div>
+                  </div>
+
+                  <div className="panelbox">
+                    <div className="pbhead">Biggest holdings <span className="sub">at MRP</span></div>
+                    <div className="pbbody">
+                      <BarList
+                        rows={mergeTop("topVal", "val").map((t) => ({ label: t.desc, sub: consolidated ? t.w : null, v: t.val, code: t.code }))}
+                        fmt={(v) => inr(v)}
+                        onPick={(r) => { setQuery(r.code); setTab("report"); }} />
+                    </div>
+                  </div>
+
+                  {negAll.length > 0 && (
+                    <div className="panelbox">
+                      <div className="pbhead" style={{ color: "var(--bad)" }}><Ic n="warn" s={14} /> Negative stock <span className="sub">{sum("neg")} items</span></div>
+                      <div className="pbbody">
+                        <BarList tone="bad"
+                          rows={negAll.map((t) => ({ label: t.desc, sub: consolidated ? t.w : null, v: t.cl, code: t.code }))}
+                          fmt={(v) => `${v} pcs`}
+                          onPick={(r) => { setQuery(r.code); setTab("entry"); setShowZero(true); }} />
+                      </div>
+                    </div>
+                  )}
+
                   {consolidated && dash.length > 1 && (
-                    <div className="panel">
-                      <div className="ptitle">By Warehouse</div>
-                      {dash.map((x) => (
-                        <div className="prow" key={x.w}>
-                          <span>{x.w}<span className="dim"> · in {x.mvTot.in} / out {x.mvTot.out + x.mvTot.whole + x.mvTot.retail} pcs</span></span>
-                          <b>{inr(x.closeVal)}</b>
-                        </div>
-                      ))}
+                    <div className="panelbox">
+                      <div className="pbhead">By warehouse <span className="sub">closing value at cost</span></div>
+                      <div className="pbbody">
+                        <BarList
+                          rows={dash.map((x) => ({ label: x.w, sub: `${x.mvTot.in} in / ${x.mvTot.out + x.mvTot.whole + x.mvTot.retail} out`, v: x.costVal, w: x.w }))}
+                          fmt={(v) => inr(v)}
+                          onPick={(r) => setDashWh(r.w)} />
+                      </div>
                     </div>
                   )}
                 </div>
               </>
-            )}
+              );
+            })()}
           </div>
         );
       })()}
@@ -4686,6 +4893,65 @@ const CSS = `
 .palhintbtn{display:flex;align-items:center;gap:8px;background:var(--surf-2);border:1px solid var(--line-2);border-radius:var(--r-sm);padding:5px 10px;font-size:12px;color:var(--ink-4);min-width:190px}
 .palhintbtn:hover{border-color:#b9c0cc;color:var(--ink-2)}
 .palhintbtn .palkbd{margin-left:auto}
+
+/* ================= dashboard ================= */
+.dashgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;padding:10px 12px 0}
+.hero{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:10px;padding:10px 12px 0}
+.hcard{background:var(--surf);border:1px solid var(--line);border-radius:var(--r-lg);padding:16px 18px;box-shadow:var(--sh-xs);position:relative;overflow:hidden}
+.hcard.primary{background:linear-gradient(180deg,#fff 0%,#fdf7f8 100%);border-color:#f0dadd}
+.hl{font-size:11.5px;color:var(--ink-3);display:flex;align-items:center;gap:6px}
+.hv{font-size:29px;font-weight:600;letter-spacing:-1px;margin-top:6px;font-variant-numeric:tabular-nums;line-height:1.1}
+.hv.sm{font-size:22px}
+.hsub{font-size:11.5px;color:var(--ink-4);margin-top:5px}
+.delta{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;border-radius:999px;padding:2px 8px;margin-left:8px;vertical-align:3px}
+.delta.up{background:var(--ok-bg);color:var(--ok)}
+.delta.dn{background:var(--bad-bg);color:var(--bad)}
+.delta.flat{background:var(--surf-3);color:var(--ink-3)}
+.hcard.clickable{cursor:pointer;transition:border-color var(--t),box-shadow var(--t)}
+.hcard.clickable:hover{border-color:var(--acc);box-shadow:var(--sh)}
+.panelbox{background:var(--surf);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-xs);overflow:hidden}
+.pbhead{display:flex;align-items:center;gap:9px;padding:11px 15px;border-bottom:1px solid var(--line-3);font-size:12.5px;font-weight:600}
+.pbhead .sub{font-weight:400;color:var(--ink-4);font-size:11.5px}
+.pbbody{padding:13px 15px}
+.seg{display:flex;background:var(--surf-3);border-radius:var(--r-sm);padding:2px;margin-left:auto}
+.seg button{border:none;background:none;border-radius:5px;padding:3px 10px;font-size:11.5px;color:var(--ink-3)}
+.seg button.on{background:var(--surf);color:var(--ink);font-weight:600;box-shadow:var(--sh-xs)}
+.chartwrap{width:100%}
+.charthead{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px}
+.chartval{font-size:21px;font-weight:600;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+.chartval small{font-size:12px;font-weight:400;color:var(--ink-4);letter-spacing:0}
+.chartsub{font-size:11.5px;color:var(--ink-4)}
+.chartlegend{display:flex;gap:12px;font-size:11px;color:var(--ink-3)}
+.chartlegend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:3px}
+.sw.out{background:var(--acc)}
+.sw.inw{background:var(--ok)}
+.chartsvg{width:100%;height:150px;overflow:visible}
+.chartsvg .gl{stroke:var(--line);stroke-width:1;stroke-dasharray:3 4}
+.chartsvg .pout{fill:none;stroke:var(--acc);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.chartsvg .pin{fill:none;stroke:var(--ok);stroke-width:1.6;stroke-dasharray:4 4;vector-effect:non-scaling-stroke}
+.chartsvg .cursorline{stroke:var(--ink-4);stroke-width:1;stroke-dasharray:3 3}
+.chartsvg .dot{fill:var(--acc);stroke:#fff;stroke-width:2}
+.chartsvg .xlab{font-size:9px;fill:var(--ink-4)}
+.chartempty{font-size:12px;color:var(--ink-4);padding:22px 0;text-align:center}
+.barlist{display:flex;flex-direction:column}
+.barrow{display:grid;grid-template-columns:1fr 92px 86px;align-items:center;gap:10px;background:none;border:none;border-bottom:1px solid var(--line-3);padding:8px 0;text-align:left;font-size:12.5px;color:var(--ink)}
+.barrow:last-child{border-bottom:none}
+.barrow:not(:disabled):hover{background:var(--surf-2)}
+.blabel{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.blabel small{color:var(--ink-4)}
+.btrack{height:6px;border-radius:3px;background:var(--surf-3);overflow:hidden}
+.btrack i{display:block;height:100%;border-radius:3px}
+.bval{text-align:right;font-variant-numeric:tabular-nums;font-weight:600;font-size:12px}
+.donutwrap{display:flex;align-items:center;gap:18px}
+.donutwrap .dbg{stroke:var(--surf-3)}
+.donutwrap .dnum{font-size:17px;font-weight:600;fill:var(--ink)}
+.donutwrap .dlab{font-size:9px;fill:var(--ink-4)}
+.dlegend{flex:1;display:flex;flex-direction:column;gap:5px;font-size:12px}
+.dlegend div{display:flex;align-items:center;gap:8px}
+.dlegend i{width:9px;height:9px;border-radius:3px;flex:none}
+.dlegend span{flex:1;color:var(--ink-2)}
+.dlegend b{font-variant-numeric:tabular-nums}
+@media (max-width:900px){ .hero{grid-template-columns:1fr} }
 
 /* ================= phone entry cards ================= */
 .ecards{display:none;flex-direction:column;gap:9px;padding:0 10px 14px}

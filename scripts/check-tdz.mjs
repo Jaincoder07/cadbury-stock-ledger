@@ -44,8 +44,8 @@ for (const c of comps) {
       .replace(/"(?:[^"\\]|\\.)*"/g, '""')
       .replace(/'(?:[^'\\]|\\.)*'/g, "''")
       .replace(/`(?:[^`\\]|\\.)*`/g, "``")
-      .replace(/\.\s*[A-Za-z_$][\w$]*/g, ".x")      // member access is not a free variable
-      .replace(/([{,]\s*)[A-Za-z_$][\w$]*(\s*:)/g, "$1k$2");  // object keys are not references
+      .replace(/\.\s*[A-Za-z_$][\w$]*/g, ".")      // member access is not a free variable
+      .replace(/([{,]\s*)[A-Za-z_$][\w$]*(\s*:)/g, "$1$2");  // object keys are not references
     for (const id of scan.matchAll(/\b([A-Za-z_$][\w$]*)\b/g)) {
       const name = id[1];
       if (RESERVED.has(name)) continue;
