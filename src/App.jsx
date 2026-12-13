@@ -1291,7 +1291,7 @@ function DayControl({ locked, reported, saving, genning, blocked, isAdmin, onSav
 }
 
 // ---------- icon rail: modules + sign-out ----------
-function Rail({ items, onSignOut, email, role }) {
+function Rail({ items, onSignOut, email, role, onPreviewRep }) {
   const [menu, setMenu] = useState(false);
   const [pwSignal, setPwSignal] = useState(0);
   return (
@@ -1323,6 +1323,11 @@ function Rail({ items, onSignOut, email, role }) {
             <button className="profitem" onClick={() => { setMenu(false); setPwSignal((n2) => n2 + 1); }}>
               <Ic n="lock" s={14} /> Change password
             </button>
+            {onPreviewRep && (
+              <button className="profitem" onClick={() => { setMenu(false); onPreviewRep(); }}>
+                <Ic n="eye" s={14} /> Preview sales app
+              </button>
+            )}
             <button className="profitem danger" onClick={() => { setMenu(false); onSignOut(); }}>
               <Ic n="power" s={14} /> Sign out
             </button>
@@ -2731,6 +2736,7 @@ export default function App() {
   const [palOpen, setPalOpen] = usePalette();
   const [onlyNeg, setOnlyNeg] = useState(false);   // guardrail filter: only rows closing negative
   const [shared, setShared] = useState(null);      // {wh, date, snap} when opened from a #report= link
+  const [repPreview, setRepPreview] = useState(() => /(^|#)rep\b/.test(window.location.hash || ""));
 
   const [activeMove, setActiveMove] = useState("in");
   const [saving, setSaving] = useState(false);
@@ -3113,7 +3119,9 @@ export default function App() {
   };
   useEffect(() => {
     const read = () => {
-      const m = /#report=([^|]+)\|(\d{4}-\d{2}-\d{2})/.exec(window.location.hash || "");
+      const h = window.location.hash || "";
+      setRepPreview(/(^|#)rep\b/.test(h));
+      const m = /#report=([^|]+)\|(\d{4}-\d{2}-\d{2})/.exec(h);
       if (m) openShared(decodeURIComponent(m[1]), m[2]);
     };
     read();
@@ -3698,6 +3706,17 @@ export default function App() {
     </div>
   );
 
+  // admins can preview the sales-rep app without being a rep: #rep, or the profile menu
+  if (repPreview && isAdmin) return (
+    <>
+      <div className="previewbar">
+        <span><Ic n="eye" s={13} /> Previewing the sales app as an admin — orders you place here are real</span>
+        <button className="ghost2" onClick={() => { window.location.hash = ""; setRepPreview(false); }}>Exit preview</button>
+      </div>
+      <SalesRepMobile allowedWh={allowedWh} wh={wh} setWh={setWh} products={products} config={config} myEmail={myEmail} signOut={signOut} />
+    </>
+  );
+
   // module selection: admin gets a picker on login; non-admins go straight to ledger for now
   if (isRep) return WHOLESALE_ENABLED ? (
     <SalesRepMobile allowedWh={allowedWh} wh={wh} setWh={setWh} products={products} config={config} myEmail={myEmail} signOut={signOut} />
@@ -3758,7 +3777,8 @@ export default function App() {
       <ToastHost /><ConfirmHost />
       <Palette open={palOpen} onClose={() => setPalOpen(false)} groups={paletteGroups} />
       <div className="shell">
-      <Rail items={railItems} onSignOut={signOut} email={myEmail} role={profile?.role} />
+      <Rail items={railItems} onSignOut={signOut} email={myEmail} role={profile?.role}
+        onPreviewRep={isAdmin ? () => { window.location.hash = "rep"; setRepPreview(true); } : null} />
       <div className="main">
 
       {dbError && (
@@ -5205,6 +5225,10 @@ td.zclose{font-weight:600;color:#0f5c3c}
 .save.danger{background:var(--bad);border-color:var(--bad)}
 .save.danger:hover{background:#8f1e17;border-color:#8f1e17}
 
+.previewbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 14px;background:#2b2f3a;color:#fff;font-size:12px;position:sticky;top:0;z-index:40}
+.previewbar .ghost2{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.3);color:#fff;padding:4px 10px;font-size:11.5px}
+.previewbar .ghost2:hover{background:rgba(255,255,255,.24);color:#fff}
+.previewbar span{display:inline-flex;align-items:center;gap:7px}
 /* ================= sales-rep mobile ================= */
 .mwrap{max-width:460px;margin:0 auto;min-height:100vh;background:var(--bg);font-family:var(--fs);color:var(--ink);padding-bottom:30px}
 .mtop{display:flex;justify-content:space-between;align-items:center;background:var(--acc);color:#fff;padding:14px 16px;position:sticky;top:0;z-index:5}
