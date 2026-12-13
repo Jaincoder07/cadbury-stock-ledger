@@ -127,6 +127,39 @@ const reportKey = (wh, date) => `cad:report:${wh}:${date}`; // daily PDF report 
 const invoicesKey = (wh) => `cad:invoices:${wh}`;         // wholesale invoices for a warehouse
 const soKey = (wh) => `cad:so:${wh}`;                     // sales orders for a warehouse
 const K_PARTIES = "cad:parties";                          // wholesaler master (global)
+const K_COMPANY = "cad:company";                          // our firm / seller profile for tax invoices
+const COMPANY_DEFAULT = {
+  name: "KWALITY VENTURES", sub: "Mondelez Distribution",
+  addr: "", city: "", state: "", stateCode: "", pin: "",
+  gstin: "", fssai: "", phone: "", email: "", pan: "",
+  hsn: "1806",
+  bankName: "", bankAc: "", bankIfsc: "", bankBranch: "",
+  terms: "Goods once sold will not be taken back. Subject to local jurisdiction.",
+};
+// GST state codes (India)
+const GST_STATES = [["01","Jammu & Kashmir"],["02","Himachal Pradesh"],["03","Punjab"],["04","Chandigarh"],["05","Uttarakhand"],["06","Haryana"],["07","Delhi"],["08","Rajasthan"],["09","Uttar Pradesh"],["10","Bihar"],["11","Sikkim"],["12","Arunachal Pradesh"],["13","Nagaland"],["14","Manipur"],["15","Mizoram"],["16","Tripura"],["17","Meghalaya"],["18","Assam"],["19","West Bengal"],["20","Jharkhand"],["21","Odisha"],["22","Chhattisgarh"],["23","Madhya Pradesh"],["24","Gujarat"],["26","Dadra & Nagar Haveli and Daman & Diu"],["27","Maharashtra"],["29","Karnataka"],["30","Goa"],["31","Lakshadweep"],["32","Kerala"],["33","Tamil Nadu"],["34","Puducherry"],["35","Andaman & Nicobar Islands"],["36","Telangana"],["37","Andhra Pradesh"],["38","Ladakh"],["97","Other Territory"]];
+const stateName = (code) => (GST_STATES.find((x) => x[0] === String(code))|| [])[1] || "";
+// amount in words, Indian system
+const wordsBelow100 = ["","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"];
+const wordsTens = ["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];
+const two = (n) => n < 20 ? wordsBelow100[n] : (wordsTens[Math.floor(n / 10)] + (n % 10 ? " " + wordsBelow100[n % 10] : ""));
+const three = (n) => (n >= 100 ? wordsBelow100[Math.floor(n / 100)] + " Hundred" + (n % 100 ? " " + two(n % 100) : "") : two(n));
+const inWords = (amt) => {
+  let n = Math.floor(Math.abs(Number(amt) || 0));
+  const paise = Math.round((Math.abs(Number(amt) || 0) - n) * 100);
+  if (n === 0 && !paise) return "Rupees Zero Only";
+  const parts = [];
+  const cr = Math.floor(n / 10000000); n %= 10000000;
+  const lk = Math.floor(n / 100000); n %= 100000;
+  const th = Math.floor(n / 1000); n %= 1000;
+  if (cr) parts.push(three(cr) + " Crore");
+  if (lk) parts.push(three(lk) + " Lakh");
+  if (th) parts.push(three(th) + " Thousand");
+  if (n) parts.push(three(n));
+  let out = "Rupees " + parts.join(" ");
+  if (paise) out += " and " + two(paise) + " Paise";
+  return out + " Only";
+};
 const K_PAYMENTS = "cad:payments";                        // payments received (global)
 const K_CNOTES = "cad:cnotes";                            // credit notes / returns (global)
 const REPORT_GATE_FROM = "2026-07-10"; // next-day report gating applies only from this date on
@@ -713,6 +746,8 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
   const [payForm, setPayForm] = useState(null);    // add-payment form
   const [payPending, setPayPending] = useState([]); // pending invoices for the chosen party
   const [partyForm, setPartyForm] = useState(null);
+  const [company, setCompany] = useState(COMPANY_DEFAULT);
+  const [coForm, setCoForm] = useState(null);
   const [preview, setPreview] = useState(null);    // {doc, heading, prefix, showPricing}
   const [dbErr, setDbErr] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -750,8 +785,8 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
   const partyName = (id) => parties.find((x) => x.id === id)?.name || "—";
 
   useEffect(() => { let a = true; (async () => {
-    try { const [pa, pay, cn] = await Promise.all([kvGet(K_PARTIES), kvGet(K_PAYMENTS), kvGet(K_CNOTES)]);
-      if (a) { setParties(pa || []); setPayments(pay || []); setCnotes(cn || []); } }
+    try { const [pa, pay, cn, co] = await Promise.all([kvGet(K_PARTIES), kvGet(K_PAYMENTS), kvGet(K_CNOTES), kvGet(K_COMPANY)]);
+      if (a) { setParties(pa || []); setPayments(pay || []); setCnotes(cn || []); setCompany({ ...COMPANY_DEFAULT, ...(co || {}) }); } }
     catch (e) { setDbErr(e.message || String(e)); }
   })(); return () => { a = false; }; }, []);
   useEffect(() => { if (!wh) return; let a = true; (async () => {
@@ -761,6 +796,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
   })(); return () => { a = false; }; }, [wh]);
 
   const saveParties = (v) => { setParties(v); kvSet(K_PARTIES, v).catch((e) => setDbErr(String(e))); };
+  const saveCompany = (v) => { setCompany(v); kvSet(K_COMPANY, v).catch((e) => setDbErr(String(e))); };
   const savePayments = (v) => { setPayments(v); kvSet(K_PAYMENTS, v).catch((e) => setDbErr(String(e))); };
   const saveCnotes = (v) => { setCnotes(v); kvSet(K_CNOTES, v).catch((e) => setDbErr(String(e))); };
   const saveInvoices = async (v) => { setInvoices(v); await kvSet(invoicesKey(wh), v); };
@@ -772,6 +808,25 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
   const marginPc = (it) => lineRate(it) - (it.cost || 0);
   const excessPc = (it) => (Number(it.disc) || 0) - (Number(it.std) || 0);
   const docTotal = (d) => (d.items || []).reduce((a, it) => a + lineAmt(it), 0);
+  // ---- GST: our wholesale rate is GST-inclusive, so tax is extracted out of the line amount ----
+  const gstPct = (it) => { const g = config.perSku?.[it.code]?.gst; return g == null ? SKU_DEFAULTS.gst : Number(g); };
+  const hsnOf = (it) => config.perSku?.[it.code]?.hsn || company.hsn || "1806";
+  const partyOf = (id) => parties.find((x) => x.id === id) || {};
+  const taxBreak = (d) => {
+    const party = partyOf(d.partyId);
+    const inter = !!(party.stateCode && company.stateCode && String(party.stateCode) !== String(company.stateCode));
+    const groups = {}; let taxable = 0, tax = 0, gross = 0;
+    (d.items || []).forEach((it) => {
+      const g = gstPct(it), amt = lineAmt(it), tv = amt / (1 + g / 100), tx = amt - tv;
+      const key = hsnOf(it) + "|" + g;
+      if (!groups[key]) groups[key] = { hsn: hsnOf(it), gst: g, taxable: 0, tax: 0 };
+      groups[key].taxable += tv; groups[key].tax += tx;
+      taxable += tv; tax += tx; gross += amt;
+    });
+    const total = Math.round(gross);
+    return { inter, rows: Object.values(groups), taxable, tax, gross, roundOff: total - gross, total, party };
+  };
+  const rateEx = (it) => lineRate(it) / (1 + gstPct(it) / 100);
   const nextNo = (list, pfx) => { const nums = (list || []).map((i) => parseInt(String(i.no).replace(/\D/g, ""), 10) || 0); return pfx + "-" + String((nums.length ? Math.max(...nums) : 0) + 1).padStart(4, "0"); };
 
   const newInvoice = () => setEditing({ kind: "invoice", id: "inv_" + Date.now(), no: nextNo(invoices, "INV"), date: todayStr(), partyId: "", warehouse: wh, items: [], note: "", posted: null, soId: null });
@@ -941,45 +996,110 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
     doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.setTextColor(42, 32, 24); doc.text(heading, W - 14, 16, { align: "right" });
   };
   const docPDF = (d, heading, prefix, showPricing = true, kind) => {
-    const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" }); const W = doc.internal.pageSize.getWidth();
-    brandHead(doc, W, heading);
+    const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+    const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
+    const title = kind === "so" ? "SALES ORDER" : kind === "return" ? "CREDIT NOTE" : kind === "payment" ? "PAYMENT RECEIPT" : "TAX INVOICE";
+    const foot = () => { doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(150, 138, 114);
+      doc.text("An app by Jain Ankit and Co, Chartered Accountants", 14, H - 8); };
+
+    // ---- header: firm block + document meta ----
+    doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.setTextColor(107, 31, 36);
+    doc.text(title, W / 2, 14, { align: "center" });
+    doc.setDrawColor(210, 194, 168); doc.line(14, 17, W - 14, 17);
+    let y = 23;
+    doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.setTextColor(107, 31, 36); doc.text(company.name || "", 14, y);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(90, 74, 58);
+    const left = [company.sub, company.addr, [company.city, company.pin].filter(Boolean).join(" - "),
+      company.state ? `${company.state} (${company.stateCode || ""})` : "",
+      company.gstin ? `GSTIN: ${company.gstin}` : "", company.fssai ? `FSSAI: ${company.fssai}` : "",
+      [company.phone, company.email].filter(Boolean).join(" | ")].filter(Boolean);
+    let ly = y + 5; left.forEach((t) => { doc.text(String(t), 14, ly); ly += 4.2; });
+    const pr = partyOf(d.partyId);
+    const right = [`No: ${d.no}`, `Date: ${fmtDate(d.date)}`, `Warehouse: ${d.warehouse || wh}`,
+      (kind !== "payment" && pr.stateCode) ? `Place of supply: ${pr.state} (${pr.stateCode})` : ""].filter(Boolean);
+    let ry = y; right.forEach((t) => { doc.text(String(t), W - 14, ry, { align: "right" }); ry += 4.2; });
+
+    // ---- party block ----
+    let by = Math.max(ly, ry) + 3;
+    doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); doc.setTextColor(107, 31, 36);
+    doc.text(kind === "payment" ? "Received from" : kind === "return" ? "Credit to" : "Billed to", 14, by); by += 4.5;
+    doc.setTextColor(42, 32, 24); doc.text(partyName(d.partyId), 14, by); by += 4.2;
+    doc.setFont("helvetica", "normal"); doc.setTextColor(90, 74, 58);
+    [pr.addr, [pr.city, pr.pin].filter(Boolean).join(" - "), pr.state ? `${pr.state} (${pr.stateCode || ""})` : "",
+      `GSTIN: ${pr.gstin || "Unregistered"}${pr.phone ? " | " + pr.phone : ""}`].filter(Boolean)
+      .forEach((t) => { doc.text(String(t), 14, by); by += 4.2; });
+
+    const tStyles = { font: "helvetica", fontSize: 7.6, cellPadding: 1.3, textColor: [42, 32, 24], lineColor: [210, 194, 168] };
+    const tHead = { fillColor: [239, 230, 214], textColor: [91, 74, 58], fontStyle: "bold", fontSize: 7.6 };
+
     if (kind === "payment") {
-      doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(90, 74, 58);
-      doc.text(`No: ${d.no}`, W - 14, 22, { align: "right" }); doc.text(`Date: ${fmtDate(d.date)}`, W - 14, 26.5, { align: "right" });
-      autoTable(doc, { startY: 36, theme: "grid",
-        body: [["Received from", partyName(d.partyId)], ["Amount", "Rs " + Math.round(Number(d.amount) || 0).toLocaleString("en-IN")],
-          ["Mode", d.mode || "—"], ["Against invoice", (invoices.find((i) => i.id === d.invoiceId)?.no) || d.invoiceId || "—"],
-          ["Remarks", d.note || "—"], ["Recorded by", d.by || "—"]],
-        styles: { font: "helvetica", fontSize: 9.5, cellPadding: 2, textColor: [42, 32, 24], lineColor: [210, 194, 168] },
-        columnStyles: { 0: { fontStyle: "bold", cellWidth: 50, fillColor: [249, 245, 237] } } });
-      const H0 = doc.internal.pageSize.getHeight(); doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(150, 138, 114);
-      doc.text("An app by Jain Ankit and Co, Chartered Accountants", 14, H0 - 8);
-      doc.save(`${prefix}_${d.no}_${d.date}.pdf`); return;
+      autoTable(doc, { startY: by + 3, theme: "grid",
+        body: [["Amount", "Rs " + Math.round(Number(d.amount) || 0).toLocaleString("en-IN")], ["Mode", d.mode || "-"],
+          ["Against invoice", (invoices.find((i) => i.id === d.invoiceId)?.no) || d.invoiceId || "-"],
+          ["Remarks", d.note || "-"], ["Recorded by", d.by || "-"], ["In words", inWords(d.amount)]],
+        styles: { ...tStyles, fontSize: 9 }, columnStyles: { 0: { fontStyle: "bold", cellWidth: 48, fillColor: [249, 245, 237] } } });
+      foot(); doc.save(`${prefix}_${d.no}_${d.date}.pdf`); return;
     }
-    doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(90, 74, 58);
-    doc.text(`No: ${d.no}`, W - 14, 22, { align: "right" }); doc.text(`Date: ${fmtDate(d.date)}`, W - 14, 26.5, { align: "right" });
-    doc.text(`Warehouse: ${d.warehouse || wh}`, 14, 26);
-    doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(42, 32, 24); doc.text("Party:", 14, 33);
-    doc.setFont("helvetica", "normal"); doc.text(partyName(d.partyId), 26, 33);
-    let head, body, colStyles;
-    if (showPricing) {
-      head = [["#", "Product", "C·B·P", "Pcs", "MRP", "Disc %", "Rate", "Amount"]];
-      body = (d.items || []).map((it, i) => [i + 1, it.desc, `${it.c}·${it.b}·${it.p}`, linePcs(it), it.mrp,
-        (it.disc != null ? Number(it.disc) : (it.mrp ? (1 - (Number(it.rate) || 0) / it.mrp) * 100 : 0)).toFixed(2) + "%",
-        lineRate(it).toFixed(2), "Rs " + Math.round(lineAmt(it)).toLocaleString("en-IN")]);
-      colStyles = { 0: { cellWidth: 9 }, 3: { halign: "right" }, 4: { halign: "right" }, 5: { halign: "right" }, 6: { halign: "right" }, 7: { halign: "right", cellWidth: 28 } };
-    } else {
-      head = [["#", "Product", "MRP", "Case", "Box", "Pcs", "Total Pcs"]];
-      body = (d.items || []).map((it, i) => [i + 1, it.desc, it.mrp, it.c, it.b, it.p, linePcs(it)]);
-      colStyles = { 0: { cellWidth: 9 }, 2: { halign: "right" }, 3: { halign: "right" }, 4: { halign: "right" }, 5: { halign: "right" }, 6: { halign: "right" } };
+
+    if (!showPricing) {
+      autoTable(doc, { startY: by + 3, theme: "grid", head: [["#", "Product", "MRP", "Case", "Box", "Pcs", "Total Pcs"]],
+        body: (d.items || []).map((it, i) => [i + 1, it.desc, it.mrp, it.c, it.b, it.p, linePcs(it)]),
+        styles: tStyles, headStyles: tHead,
+        columnStyles: { 0: { cellWidth: 8 }, 2: { halign: "right" }, 3: { halign: "right" }, 4: { halign: "right" }, 5: { halign: "right" }, 6: { halign: "right" } } });
+      foot(); doc.save(`${prefix}_${d.no}_${d.date}.pdf`); return;
     }
-    autoTable(doc, { startY: 38, head, body, theme: "grid",
-      styles: { font: "helvetica", fontSize: 8.5, cellPadding: 1.4, textColor: [42, 32, 24], lineColor: [210, 194, 168] },
-      headStyles: { fillColor: [239, 230, 214], textColor: [91, 74, 58], fontStyle: "bold" }, columnStyles: colStyles });
-    const y = doc.lastAutoTable.finalY + 8;
-    if (showPricing) { doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(42, 32, 24); doc.text(`Total: Rs ${Math.round(docTotal(d)).toLocaleString("en-IN")}`, W - 14, y, { align: "right" }); }
-    const H = doc.internal.pageSize.getHeight(); doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(150, 138, 114);
-    doc.text("An app by Jain Ankit and Co, Chartered Accountants", 14, H - 8);
+
+    const tb = taxBreak(d);
+    autoTable(doc, { startY: by + 3, theme: "grid",
+      head: [["#", "Product", "HSN", "MRP", "C.B.P", "Pcs", "Rate\n(excl GST)", "Taxable", "GST%", "Tax", "Amount"]],
+      body: (d.items || []).map((it, i) => { const g = gstPct(it), amt = lineAmt(it), tv = amt / (1 + g / 100);
+        return [i + 1, it.desc, hsnOf(it), it.mrp, `${it.c}.${it.b}.${it.p}`, linePcs(it), rateEx(it).toFixed(2), tv.toFixed(2), g + "%", (amt - tv).toFixed(2), amt.toFixed(2)]; }),
+      foot: [["", "Total", "", "", "", "", "", tb.taxable.toFixed(2), "", tb.tax.toFixed(2), tb.gross.toFixed(2)]],
+      styles: tStyles, headStyles: tHead,
+      footStyles: { fillColor: [249, 245, 237], textColor: [42, 32, 24], fontStyle: "bold", fontSize: 7.6, halign: "right" },
+      columnStyles: { 0: { cellWidth: 7 }, 1: { cellWidth: 44 }, 2: { halign: "center" }, 3: { halign: "right" }, 4: { halign: "center" },
+        5: { halign: "right" }, 6: { halign: "right" }, 7: { halign: "right" }, 8: { halign: "center" }, 9: { halign: "right" }, 10: { halign: "right" } } });
+
+    let ty = doc.lastAutoTable.finalY + 6;
+    // HSN-wise tax summary (left)
+    autoTable(doc, { startY: ty, theme: "grid", margin: { left: 14, right: W / 2 + 2 },
+      head: [tb.inter ? ["HSN", "Taxable", "IGST", "Tax"] : ["HSN", "Taxable", "CGST", "SGST", "Tax"]],
+      body: tb.rows.map((r) => tb.inter
+        ? [r.hsn, r.taxable.toFixed(2), `${r.gst}% ${r.tax.toFixed(2)}`, r.tax.toFixed(2)]
+        : [r.hsn, r.taxable.toFixed(2), `${r.gst / 2}% ${(r.tax / 2).toFixed(2)}`, `${r.gst / 2}% ${(r.tax / 2).toFixed(2)}`, r.tax.toFixed(2)]),
+      styles: tStyles, headStyles: tHead, columnStyles: { 1: { halign: "right" }, 2: { halign: "right" }, 3: { halign: "right" }, 4: { halign: "right" } } });
+    const leftEnd = doc.lastAutoTable.finalY;
+
+    // totals (right)
+    const totRows = [["Taxable value", tb.taxable.toFixed(2)]];
+    if (tb.inter) totRows.push(["IGST", tb.tax.toFixed(2)]);
+    else { totRows.push(["CGST", (tb.tax / 2).toFixed(2)]); totRows.push(["SGST", (tb.tax / 2).toFixed(2)]); }
+    totRows.push(["Round off", tb.roundOff.toFixed(2)]);
+    totRows.push([kind === "return" ? "Credit total" : "Invoice total", "Rs " + Math.round(tb.total).toLocaleString("en-IN")]);
+    autoTable(doc, { startY: ty, theme: "grid", margin: { left: W / 2 + 6, right: 14 }, body: totRows,
+      styles: tStyles, columnStyles: { 0: { fontStyle: "bold", fillColor: [249, 245, 237] }, 1: { halign: "right" } },
+      didParseCell: (h) => { if (h.row.index === totRows.length - 1) { h.cell.styles.fontStyle = "bold"; h.cell.styles.fontSize = 9; } } });
+
+    let fy = Math.max(leftEnd, doc.lastAutoTable.finalY) + 6;
+    doc.setFont("helvetica", "bold"); doc.setFontSize(8); doc.setTextColor(42, 32, 24);
+    doc.text("Amount in words:", 14, fy);
+    doc.setFont("helvetica", "normal");
+    doc.text(doc.splitTextToSize(inWords(tb.total), W - 50), 42, fy); fy += 8;
+
+    if (company.bankName || company.bankAc) {
+      doc.setFont("helvetica", "bold"); doc.setFontSize(8); doc.text("Bank details", 14, fy); fy += 4;
+      doc.setFont("helvetica", "normal"); doc.setTextColor(90, 74, 58);
+      if (company.bankName) { doc.text([company.bankName, company.bankBranch].filter(Boolean).join(" | "), 14, fy); fy += 4; }
+      if (company.bankAc) { doc.text(`A/c: ${company.bankAc}${company.bankIfsc ? " | IFSC: " + company.bankIfsc : ""}`, 14, fy); fy += 4; }
+    }
+    if (company.terms) { doc.setFontSize(7.5); doc.setTextColor(110, 96, 78);
+      doc.text(doc.splitTextToSize("Terms: " + company.terms, W / 2 - 4), 14, fy + 2); }
+
+    doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(42, 32, 24);
+    doc.text(`For ${company.name}`, W - 14, H - 34, { align: "right" });
+    doc.setDrawColor(201, 183, 154); doc.line(W - 70, H - 16, W - 14, H - 16);
+    doc.setFontSize(7.5); doc.setTextColor(110, 96, 78); doc.text("Authorised Signatory", W - 14, H - 12, { align: "right" });
+    foot();
     doc.save(`${prefix}_${d.no}_${d.date}.pdf`);
   };
   const ledgerPDF = () => {
@@ -996,7 +1116,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
     doc.save(`Ledger_${partyName(ledgerParty).replace(/[^\w]+/g, "_")}.pdf`);
   };
 
-  const TABS = [["invoices", "Invoices"], ["so", "Sales Orders"], ["payments", "Payments"], ["credit", "Credit / Returns"], ["ledger", "Party Ledger"], ["parties", "Parties"]];
+  const TABS = [["invoices", "Invoices"], ["so", "Sales Orders"], ["payments", "Payments"], ["credit", "Credit / Returns"], ["ledger", "Party Ledger"], ["parties", "Parties"], ...(isAdmin ? [["settings", "Firm / GST Setup"]] : [])];
 
   // ---- shared line-item editor (invoice / so / return) ----
   // showPricing=false for Sales Orders → hides Cost/Rate/Margin/Amount from sales reps.
@@ -1128,7 +1248,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
             {editing.kind === "invoice" && (() => { const paid = paidFor(editing.id); const bal = docTotal(editing) - paid; return <span style={{ fontSize: 12, color: "#5b4a3a" }}>Paid <b>{inr(paid)}</b> · Balance <b className={bal <= 0.01 ? "oktxt" : "exctxt"}>{inr(bal)}</b></span>; })()}
             <div className="spacer" />
             <button className="ghost2" onClick={() => openPreview(editing, editing.kind)}>👁 View</button>
-            <button className="ghost2" onClick={() => docPDF(editing, editing.kind === "so" ? "SALES ORDER" : editing.kind === "return" ? "RETURN NOTE" : "WHOLESALE INVOICE", editing.kind === "so" ? "SO" : editing.kind === "return" ? "Return" : "Invoice", editing.kind !== "so")}>⬇ PDF</button>
+            <button className="ghost2" onClick={() => docPDF(editing, "", editing.kind === "so" ? "SO" : editing.kind === "return" ? "CreditNote" : "Invoice", editing.kind !== "so", editing.kind)}>⬇ PDF</button>
             {isAdmin && <button className="unct del" onClick={() => editing.kind === "so" ? deleteSO(editing) : editing.kind === "return" ? deleteCnote(editing) : deleteInvoice(editing)}>🗑 Delete</button>}
           </div>
           {LineEditor(editing.kind !== "so")}
@@ -1174,7 +1294,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
               inv.no, partyName(inv.partyId), fmtDate(inv.date), inr(docTotal(inv)), inr(paid),
               <span className={bal <= 0.01 ? "oktxt" : (bal < docTotal(inv) ? "exctxt" : "")}>{inr(bal)}</span>,
               <span className={bal <= 0.01 ? "oktxt" : "dim"}>{bal <= 0.01 ? "✓ paid" : paid > 0 ? "partial" : "unpaid"}{!inv.posted ? " · draft" : ""}</span>]; }}
-            onOpen={(inv) => openDoc("invoice", inv)} onView={(inv) => openPreview(inv, "invoice")} onPDF={(inv) => docPDF(inv, "WHOLESALE INVOICE", "Invoice")} />
+            onOpen={(inv) => openDoc("invoice", inv)} onView={(inv) => openPreview(inv, "invoice")} onPDF={(inv) => docPDF(inv, "", "Invoice", true, "invoice")} />
         </div>
       )}
       {!editing && view === "so" && (
@@ -1182,7 +1302,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
           <div className="toolbar"><div className="ptitle" style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#2a2018" }}>Sales Orders — {wh}</div><div className="spacer" />{!ro && <button className="save" onClick={newSO}>＋ New Sales Order</button>}</div>
           <ListTable rows={sos} cols={["No.", "Party", "Date", "Items", "Value", "Status"]}
             render={(so) => [so.no, partyName(so.partyId), fmtDate(so.date), so.items.length, inr(docTotal(so)), so.status === "invoiced" ? <span className="oktxt">invoiced</span> : <span className="dim">open</span>]}
-            onOpen={(so) => openDoc("so", so)} onView={(so) => openPreview(so, "so")} onPDF={(so) => docPDF(so, "SALES ORDER", "SO", false)} />
+            onOpen={(so) => openDoc("so", so)} onView={(so) => openPreview(so, "so")} onPDF={(so) => docPDF(so, "", "SO", false, "so")} />
         </div>
       )}
       {!editing && view === "payments" && (
@@ -1213,6 +1333,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
           )}
           <ListTable rows={payments} cols={["Date", "Party", "Invoice", "Amount", "Mode"]}
             render={(x) => [fmtDate(x.date), partyName(x.partyId), (invoices.find((i) => i.id === x.invoiceId)?.no) || x.invoiceId || "—", inr(x.amount), x.mode]}
+            onView={(x) => openPreview(x, "payment")} onPDF={(x) => docPDF({ ...x, no: x.no || "RCPT-" + String(x.id || "").replace(/^pay_/, "") }, "", "Receipt", true, "payment")}
             onDelete={isAdmin ? (x) => { if (window.confirm("Delete payment?")) savePayments(payments.filter((y) => y.id !== x.id)); } : null} />
         </div>
       )}
@@ -1229,7 +1350,8 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
               inr(x.items ? docTotal(x) : (x.amount || 0)),
               x.restock ? <span className="oktxt">added back</span> : <span className="dim">no change</span>,
               x.approved ? <span className="oktxt">✓ approved</span> : <span className="exctxt">⏳ pending</span>]}
-            onOpen={(x) => openDoc("return", { ...x, items: x.items || [] })} onDelete={isAdmin ? deleteCnote : null} />
+            onOpen={(x) => openDoc("return", { ...x, items: x.items || [] })} onView={(x) => openPreview(x, "return")}
+            onPDF={(x) => docPDF(x, "", "CreditNote", true, "return")} onDelete={isAdmin ? deleteCnote : null} />
         </div>
       )}
       {!editing && view === "ledger" && (
@@ -1267,19 +1389,92 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
       )}
       {!editing && view === "parties" && (
         <div className="report">
-          <div className="toolbar"><div className="ptitle" style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#2a2018" }}>Wholesalers / Parties</div><div className="spacer" />{!ro && <button className="save" onClick={() => setPartyForm({ id: "pty_" + Date.now(), name: "", phone: "", opening: "" })}>＋ Add Party</button>}</div>
+          <div className="toolbar"><div className="ptitle" style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#2a2018" }}>Wholesalers / Parties</div><div className="spacer" />{!ro && <button className="save" onClick={() => setPartyForm({ id: "pty_" + Date.now(), name: "", gstin: "", addr: "", city: "", state: "", stateCode: "", pin: "", phone: "", email: "", opening: "" })}>＋ Add Party</button>}</div>
           {partyForm && (
-            <div className="addpanel"><div className="aprow">
-              <label className="wide">Name<input value={partyForm.name} onChange={(e) => setPartyForm({ ...partyForm, name: e.target.value })} /></label>
-              <label>Phone<input value={partyForm.phone} onChange={(e) => setPartyForm({ ...partyForm, phone: e.target.value })} /></label>
-              <label>Opening Bal (Dr+)<input value={partyForm.opening} inputMode="decimal" onChange={(e) => setPartyForm({ ...partyForm, opening: e.target.value })} /></label>
-              <button className="save" onClick={() => { if (!partyForm.name.trim()) { alert("Name required."); return; } const rec = { ...partyForm, name: partyForm.name.trim(), opening: Number(partyForm.opening) || 0 }; const list = parties.slice(); const i = list.findIndex((x) => x.id === rec.id); if (i >= 0) list[i] = rec; else list.push(rec); saveParties(list); setPartyForm(null); }}>Save</button>
-              <button className="ghost2" onClick={() => setPartyForm(null)}>Cancel</button>
-            </div></div>
+            <div className="addpanel">
+              <div className="aprow">
+                <label className="wide">Party Name<input value={partyForm.name} onChange={(e) => setPartyForm({ ...partyForm, name: e.target.value })} /></label>
+                <label>GSTIN<input value={partyForm.gstin || ""} maxLength={15} onChange={(e) => setPartyForm({ ...partyForm, gstin: e.target.value.toUpperCase().trim(), ...(/^\d{2}/.test(e.target.value) ? { stateCode: e.target.value.slice(0, 2), state: stateName(e.target.value.slice(0, 2)) || partyForm.state } : {}) })} style={{ textTransform: "uppercase" }} /></label>
+                <label>Phone<input value={partyForm.phone || ""} onChange={(e) => setPartyForm({ ...partyForm, phone: e.target.value })} /></label>
+                <label>Email<input value={partyForm.email || ""} onChange={(e) => setPartyForm({ ...partyForm, email: e.target.value })} /></label>
+              </div>
+              <div className="aprow">
+                <label className="wide">Address<input value={partyForm.addr || ""} placeholder="Shop / building, street, area" onChange={(e) => setPartyForm({ ...partyForm, addr: e.target.value })} /></label>
+                <label>City<input value={partyForm.city || ""} onChange={(e) => setPartyForm({ ...partyForm, city: e.target.value })} /></label>
+                <label>PIN<input value={partyForm.pin || ""} onChange={(e) => setPartyForm({ ...partyForm, pin: e.target.value })} /></label>
+              </div>
+              <div className="aprow">
+                <label className="wide">State (place of supply)
+                  <select value={partyForm.stateCode || ""} onChange={(e) => setPartyForm({ ...partyForm, stateCode: e.target.value, state: stateName(e.target.value) })} style={{ padding: "7px 9px", borderRadius: 6, border: "1px solid #d2c2a8", background: "#fffdf8" }}>
+                    <option value="">— select state —</option>
+                    {GST_STATES.map(([c, n]) => <option key={c} value={c}>{c} · {n}</option>)}
+                  </select>
+                </label>
+                <label>Opening Bal (Dr+)<input value={partyForm.opening} inputMode="decimal" onChange={(e) => setPartyForm({ ...partyForm, opening: e.target.value })} /></label>
+                <button className="save" onClick={() => {
+                  if (!partyForm.name.trim()) { alert("Name required."); return; }
+                  const g = (partyForm.gstin || "").trim();
+                  if (g && g.length !== 15) { alert("GSTIN must be 15 characters (or leave it blank for an unregistered party)."); return; }
+                  const rec = { ...partyForm, name: partyForm.name.trim(), gstin: g, opening: Number(partyForm.opening) || 0 };
+                  const list = parties.slice(); const i = list.findIndex((x) => x.id === rec.id);
+                  if (i >= 0) list[i] = rec; else list.push(rec); saveParties(list); setPartyForm(null);
+                }}>Save</button>
+                <button className="ghost2" onClick={() => setPartyForm(null)}>Cancel</button>
+              </div>
+            </div>
           )}
-          <ListTable rows={parties} cols={["Name", "Phone", "Opening Bal"]}
-            render={(p) => [p.name, p.phone || "—", p.opening ? inr(p.opening) : "0"]}
+          <ListTable rows={parties} cols={["Name", "GSTIN", "City / State", "Phone", "Opening Bal"]}
+            render={(p) => [p.name, p.gstin || "—", [p.city, p.state].filter(Boolean).join(", ") || "—", p.phone || "—", p.opening ? inr(p.opening) : "0"]}
             onOpen={(p) => setPartyForm({ ...p, opening: p.opening || "" })} onDelete={isAdmin ? (p) => { if (window.confirm(`Delete ${p.name}?`)) saveParties(parties.filter((x) => x.id !== p.id)); } : null} />
+        </div>
+      )}
+
+      {!editing && view === "settings" && isAdmin && (
+        <div className="report">
+          <div className="toolbar"><div className="ptitle" style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#2a2018" }}>Firm details on the tax invoice</div><div className="spacer" />
+            {!coForm ? <button className="save" onClick={() => setCoForm({ ...company })}>✎ Edit</button>
+              : <><button className="save" onClick={() => { saveCompany({ ...coForm, gstin: (coForm.gstin || "").toUpperCase().trim(), stateCode: coForm.stateCode || "" }); setCoForm(null); }}>Save</button>
+                  <button className="ghost2" style={{ marginLeft: 8 }} onClick={() => setCoForm(null)}>Cancel</button></>}
+          </div>
+          {(() => { const c = coForm || company; const set = (k) => (e) => setCoForm({ ...c, [k]: e.target.value }); const dis = !coForm; return (
+            <div className="addpanel">
+              <div className="aprow">
+                <label className="wide">Firm name<input value={c.name || ""} disabled={dis} onChange={set("name")} /></label>
+                <label className="wide">Sub-title<input value={c.sub || ""} disabled={dis} onChange={set("sub")} /></label>
+                <label>GSTIN<input value={c.gstin || ""} maxLength={15} disabled={dis} style={{ textTransform: "uppercase" }}
+                  onChange={(e) => setCoForm({ ...c, gstin: e.target.value.toUpperCase(), ...(/^\d{2}/.test(e.target.value) ? { stateCode: e.target.value.slice(0, 2), state: stateName(e.target.value.slice(0, 2)) } : {}) })} /></label>
+                <label>PAN<input value={c.pan || ""} disabled={dis} onChange={set("pan")} /></label>
+              </div>
+              <div className="aprow">
+                <label className="wide">Address<input value={c.addr || ""} disabled={dis} onChange={set("addr")} /></label>
+                <label>City<input value={c.city || ""} disabled={dis} onChange={set("city")} /></label>
+                <label>PIN<input value={c.pin || ""} disabled={dis} onChange={set("pin")} /></label>
+              </div>
+              <div className="aprow">
+                <label className="wide">State
+                  <select value={c.stateCode || ""} disabled={dis} onChange={(e) => setCoForm({ ...c, stateCode: e.target.value, state: stateName(e.target.value) })} style={{ padding: "7px 9px", borderRadius: 6, border: "1px solid #d2c2a8", background: "#fffdf8" }}>
+                    <option value="">— select state —</option>{GST_STATES.map(([k, n]) => <option key={k} value={k}>{k} · {n}</option>)}
+                  </select>
+                </label>
+                <label>Phone<input value={c.phone || ""} disabled={dis} onChange={set("phone")} /></label>
+                <label>Email<input value={c.email || ""} disabled={dis} onChange={set("email")} /></label>
+                <label>FSSAI<input value={c.fssai || ""} disabled={dis} onChange={set("fssai")} /></label>
+                <label>Default HSN<input value={c.hsn || ""} disabled={dis} onChange={set("hsn")} /></label>
+              </div>
+              <div className="aprow">
+                <label className="wide">Bank<input value={c.bankName || ""} disabled={dis} onChange={set("bankName")} /></label>
+                <label>A/c No.<input value={c.bankAc || ""} disabled={dis} onChange={set("bankAc")} /></label>
+                <label>IFSC<input value={c.bankIfsc || ""} disabled={dis} onChange={set("bankIfsc")} /></label>
+                <label>Branch<input value={c.bankBranch || ""} disabled={dis} onChange={set("bankBranch")} /></label>
+              </div>
+              <div className="aprow">
+                <label className="wide" style={{ flex: 1 }}>Terms printed on the invoice<input value={c.terms || ""} disabled={dis} onChange={set("terms")} /></label>
+              </div>
+              <div className="dim" style={{ fontSize: 12, padding: "4px 2px" }}>
+                CGST + SGST is charged when the party's state matches the firm's state; otherwise IGST. Wholesale rates are GST-inclusive, so tax is extracted out of the rate.
+              </div>
+            </div>
+          ); })()}
         </div>
       )}
 
@@ -1294,51 +1489,126 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
               </div>
             </div>
             <div className="invsheet">
-              <div className="invhead">
-                <div>
-                  <div style={{ fontSize: 20, fontWeight: 800, color: "#6b1f24" }}>KWALITY VENTURES</div>
-                  <div style={{ fontSize: 12, color: "#6b5a45" }}>Mondelez Distribution</div>
-                  <div style={{ fontSize: 12, color: "#6b5a45" }}>Warehouse: {d.warehouse || wh}</div>
-                </div>
-                <div style={{ textAlign: "right" }}>
-                  <div style={{ fontSize: 15, fontWeight: 700 }}>{preview.heading}</div>
-                  <div style={{ fontSize: 12, color: "#6b5a45" }}>No: {d.no}</div>
-                  <div style={{ fontSize: 12, color: "#6b5a45" }}>Date: {fmtDate(d.date)}</div>
-                </div>
-              </div>
-              <div style={{ margin: "10px 0", fontSize: 13 }}><b>{preview.kind === "payment" ? "Received from:" : "Billed to:"}</b> {partyName(d.partyId)}</div>
-              {preview.kind === "payment" ? (
-                <table className="invtable">
-                  <tbody>
-                    <tr><th style={{ textAlign: "left", width: 170 }}>Amount</th><td style={{ textAlign: "left", fontWeight: 800 }}>{inr(d.amount)}</td></tr>
-                    <tr><th style={{ textAlign: "left" }}>Mode</th><td style={{ textAlign: "left" }}>{d.mode || "—"}</td></tr>
-                    <tr><th style={{ textAlign: "left" }}>Against invoice</th><td style={{ textAlign: "left" }}>{(invoices.find((i) => i.id === d.invoiceId)?.no) || d.invoiceId || "—"}</td></tr>
-                    <tr><th style={{ textAlign: "left" }}>Remarks</th><td style={{ textAlign: "left" }}>{d.note || "—"}</td></tr>
-                    <tr><th style={{ textAlign: "left" }}>Recorded by</th><td style={{ textAlign: "left" }}>{d.by || "—"}</td></tr>
-                  </tbody>
-                </table>
-              ) : (d.items || []).length === 0 ? (
-                <div className="dim" style={{ padding: "14px 0", fontSize: 13 }}>
-                  No line items on this document. {preview.kind === "return" && <>Amount credited: <b>{inr(d.amount || 0)}</b></>}
-                </div>
-              ) : (
-              <table className="invtable">
-                <thead><tr>
-                  <th>#</th><th style={{ textAlign: "left" }}>Product</th><th>MRP</th><th>C·B·P</th><th>Pcs</th>
-                  {sp && <><th>Rate</th><th>Amount</th></>}
-                </tr></thead>
-                <tbody>
-                  {(d.items || []).map((it, i) => (
-                    <tr key={i}>
-                      <td>{i + 1}</td><td style={{ textAlign: "left" }}>{it.desc}</td><td>{it.mrp}</td>
-                      <td>{it.c}·{it.b}·{it.p}</td><td>{linePcs(it)}</td>
-                      {sp && <><td>{lineRate(it).toFixed(2)}</td><td>{inr(lineAmt(it))}</td></>}
-                    </tr>
-                  ))}
-                </tbody>
-                {sp && <tfoot><tr><td colSpan={6} style={{ textAlign: "right", fontWeight: 800 }}>Total</td><td style={{ fontWeight: 800 }}>{inr(docTotal(d))}</td></tr></tfoot>}
-              </table>
-              )}
+              {(() => {
+                const kind = preview.kind, tb = taxBreak(d), pr = tb.party;
+                const title = kind === "so" ? "SALES ORDER" : kind === "return" ? "CREDIT NOTE" : kind === "payment" ? "PAYMENT RECEIPT" : "TAX INVOICE";
+                return (<>
+                  <div style={{ textAlign: "center", fontSize: 13, fontWeight: 800, letterSpacing: 1.5, color: "#6b1f24", borderBottom: "1px solid #d2c2a8", paddingBottom: 6, marginBottom: 10 }}>{title}</div>
+                  {kind !== "so" && !company.gstin && (
+                    <div className="aperr" style={{ marginBottom: 8 }}>⚠ Firm GSTIN and address are not set yet — fill them in the <b>Firm / GST Setup</b> tab so invoices print correctly.</div>
+                  )}
+                  <div className="invhead">
+                    <div>
+                      <div style={{ fontSize: 19, fontWeight: 800, color: "#6b1f24" }}>{company.name}</div>
+                      {company.sub && <div style={{ fontSize: 12, color: "#6b5a45" }}>{company.sub}</div>}
+                      {company.addr && <div style={{ fontSize: 12, color: "#6b5a45" }}>{company.addr}</div>}
+                      {(company.city || company.pin) && <div style={{ fontSize: 12, color: "#6b5a45" }}>{[company.city, company.pin].filter(Boolean).join(" - ")}</div>}
+                      {company.state && <div style={{ fontSize: 12, color: "#6b5a45" }}>{company.state} ({company.stateCode})</div>}
+                      {company.gstin && <div style={{ fontSize: 12 }}><b>GSTIN:</b> {company.gstin}</div>}
+                      {company.fssai && <div style={{ fontSize: 12 }}><b>FSSAI:</b> {company.fssai}</div>}
+                      {(company.phone || company.email) && <div style={{ fontSize: 12, color: "#6b5a45" }}>{[company.phone, company.email].filter(Boolean).join(" · ")}</div>}
+                    </div>
+                    <div style={{ textAlign: "right", fontSize: 12, color: "#6b5a45" }}>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: "#2a2018" }}>No: {d.no}</div>
+                      <div>Date: {fmtDate(d.date)}</div>
+                      <div>Warehouse: {d.warehouse || wh}</div>
+                      {kind !== "payment" && pr.stateCode && <div>Place of supply: {pr.state} ({pr.stateCode})</div>}
+                    </div>
+                  </div>
+
+                  <div style={{ margin: "10px 0", padding: "8px 10px", border: "1px solid #e2d6c0", borderRadius: 6, background: "#fcf9f3", fontSize: 12.5 }}>
+                    <div style={{ fontWeight: 700, color: "#6b1f24", marginBottom: 2 }}>{kind === "payment" ? "Received from" : kind === "return" ? "Credit to" : "Billed to"}</div>
+                    <div style={{ fontWeight: 700 }}>{partyName(d.partyId)}</div>
+                    {pr.addr && <div>{pr.addr}</div>}
+                    {(pr.city || pr.pin) && <div>{[pr.city, pr.pin].filter(Boolean).join(" - ")}</div>}
+                    {pr.state && <div>{pr.state} ({pr.stateCode})</div>}
+                    <div><b>GSTIN:</b> {pr.gstin || "Unregistered"}{pr.phone ? ` · ${pr.phone}` : ""}</div>
+                  </div>
+
+                  {kind === "payment" ? (
+                    <table className="invtable"><tbody>
+                      <tr><th style={{ textAlign: "left", width: 170 }}>Amount</th><td style={{ textAlign: "left", fontWeight: 800 }}>{inr(d.amount)}</td></tr>
+                      <tr><th style={{ textAlign: "left" }}>Mode</th><td style={{ textAlign: "left" }}>{d.mode || "—"}</td></tr>
+                      <tr><th style={{ textAlign: "left" }}>Against invoice</th><td style={{ textAlign: "left" }}>{(invoices.find((i) => i.id === d.invoiceId)?.no) || d.invoiceId || "—"}</td></tr>
+                      <tr><th style={{ textAlign: "left" }}>Remarks</th><td style={{ textAlign: "left" }}>{d.note || "—"}</td></tr>
+                      <tr><th style={{ textAlign: "left" }}>Recorded by</th><td style={{ textAlign: "left" }}>{d.by || "—"}</td></tr>
+                    </tbody></table>
+                  ) : (d.items || []).length === 0 ? (
+                    <div className="dim" style={{ padding: "14px 0", fontSize: 13 }}>
+                      No line items on this document.{kind === "return" && <> Amount credited: <b>{inr(d.amount || 0)}</b></>}
+                    </div>
+                  ) : !sp ? (
+                    <table className="invtable">
+                      <thead><tr><th>#</th><th style={{ textAlign: "left" }}>Product</th><th>MRP</th><th>C·B·P</th><th>Pcs</th></tr></thead>
+                      <tbody>{(d.items || []).map((it, i) => (
+                        <tr key={i}><td>{i + 1}</td><td style={{ textAlign: "left" }}>{it.desc}</td><td>{it.mrp}</td><td>{it.c}·{it.b}·{it.p}</td><td>{linePcs(it)}</td></tr>
+                      ))}</tbody>
+                    </table>
+                  ) : (<>
+                    <table className="invtable">
+                      <thead><tr>
+                        <th>#</th><th style={{ textAlign: "left" }}>Product</th><th>HSN</th><th>MRP</th><th>C·B·P</th><th>Pcs</th>
+                        <th>Rate<div style={{ fontWeight: 400, fontSize: 10 }}>excl. GST</div></th><th>Taxable</th><th>GST%</th><th>Tax</th><th>Amount</th>
+                      </tr></thead>
+                      <tbody>
+                        {(d.items || []).map((it, i) => { const g = gstPct(it), amt = lineAmt(it), tv = amt / (1 + g / 100); return (
+                          <tr key={i}>
+                            <td>{i + 1}</td><td style={{ textAlign: "left" }}>{it.desc}</td><td>{hsnOf(it)}</td><td>{it.mrp}</td>
+                            <td>{it.c}·{it.b}·{it.p}</td><td>{linePcs(it)}</td>
+                            <td>{rateEx(it).toFixed(2)}</td><td>{tv.toFixed(2)}</td><td>{g}%</td><td>{(amt - tv).toFixed(2)}</td><td>{amt.toFixed(2)}</td>
+                          </tr> ); })}
+                      </tbody>
+                      <tfoot><tr>
+                        <td colSpan={7} style={{ textAlign: "right", fontWeight: 800 }}>Total</td>
+                        <td style={{ fontWeight: 800 }}>{tb.taxable.toFixed(2)}</td><td></td>
+                        <td style={{ fontWeight: 800 }}>{tb.tax.toFixed(2)}</td><td style={{ fontWeight: 800 }}>{tb.gross.toFixed(2)}</td>
+                      </tr></tfoot>
+                    </table>
+
+                    <div style={{ display: "flex", gap: 14, marginTop: 12, flexWrap: "wrap" }}>
+                      <div style={{ flex: "1 1 320px", minWidth: 280 }}>
+                        <table className="invtable">
+                          <thead><tr><th>HSN</th><th>Taxable</th>{tb.inter ? <th>IGST</th> : <><th>CGST</th><th>SGST</th></>}<th>Total Tax</th></tr></thead>
+                          <tbody>{tb.rows.map((r, i) => (
+                            <tr key={i}><td>{r.hsn}</td><td>{r.taxable.toFixed(2)}</td>
+                              {tb.inter ? <td>{r.gst}% · {r.tax.toFixed(2)}</td>
+                                : <><td>{(r.gst / 2)}% · {(r.tax / 2).toFixed(2)}</td><td>{(r.gst / 2)}% · {(r.tax / 2).toFixed(2)}</td></>}
+                              <td>{r.tax.toFixed(2)}</td></tr>
+                          ))}</tbody>
+                        </table>
+                        <div style={{ fontSize: 12, marginTop: 8 }}><b>Amount in words:</b> {inWords(tb.total)}</div>
+                      </div>
+                      <div style={{ flex: "0 1 300px", minWidth: 260 }}>
+                        <table className="invtable"><tbody>
+                          <tr><th style={{ textAlign: "left" }}>Taxable value</th><td>{tb.taxable.toFixed(2)}</td></tr>
+                          {tb.inter
+                            ? <tr><th style={{ textAlign: "left" }}>IGST</th><td>{tb.tax.toFixed(2)}</td></tr>
+                            : <><tr><th style={{ textAlign: "left" }}>CGST</th><td>{(tb.tax / 2).toFixed(2)}</td></tr>
+                                <tr><th style={{ textAlign: "left" }}>SGST</th><td>{(tb.tax / 2).toFixed(2)}</td></tr></>}
+                          <tr><th style={{ textAlign: "left" }}>Round off</th><td>{tb.roundOff.toFixed(2)}</td></tr>
+                          <tr><th style={{ textAlign: "left", fontSize: 13 }}>{kind === "return" ? "Credit total" : "Invoice total"}</th><td style={{ fontWeight: 800, fontSize: 13 }}>{inr(tb.total)}</td></tr>
+                        </tbody></table>
+                      </div>
+                    </div>
+
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 20, marginTop: 16, fontSize: 11.5, color: "#6b5a45" }}>
+                      <div>
+                        {(company.bankName || company.bankAc) && (<>
+                          <div style={{ fontWeight: 700, color: "#2a2018" }}>Bank details</div>
+                          {company.bankName && <div>{company.bankName}{company.bankBranch ? ` · ${company.bankBranch}` : ""}</div>}
+                          {company.bankAc && <div>A/c: {company.bankAc}{company.bankIfsc ? ` · IFSC: ${company.bankIfsc}` : ""}</div>}
+                        </>)}
+                        {company.terms && <div style={{ marginTop: 8, maxWidth: 420 }}><b>Terms:</b> {company.terms}</div>}
+                      </div>
+                      <div style={{ textAlign: "right", minWidth: 180 }}>
+                        <div>For <b>{company.name}</b></div>
+                        <div style={{ height: 46 }} />
+                        <div style={{ borderTop: "1px solid #c9b79a", paddingTop: 4 }}>Authorised Signatory</div>
+                      </div>
+                    </div>
+                  </>)}
+                </>);
+              })()}
             </div>
           </div>
         </div>
