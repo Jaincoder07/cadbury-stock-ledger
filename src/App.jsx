@@ -2532,7 +2532,6 @@ export default function App() {
   const [palOpen, setPalOpen] = usePalette();
   const [onlyNeg, setOnlyNeg] = useState(false);   // guardrail filter: only rows closing negative
   const [shared, setShared] = useState(null);      // {wh, date, snap} when opened from a #report= link
-  const [reportList, setReportList] = useState([]); // saved reports for this warehouse
 
   const [activeMove, setActiveMove] = useState("in");
   const [saving, setSaving] = useState(false);
@@ -2904,20 +2903,6 @@ export default function App() {
     setSaving(false);
   };
 
-  // saved reports for this warehouse (newest first)
-  useEffect(() => {
-    if (!wh) return;
-    let alive = true;
-    (async () => {
-      try {
-        const got = await kvGetRange(reportKey(wh, "0000-00-00"), reportKey(wh, "9999-99-99"));
-        if (!alive) return;
-        setReportList(got.map((r) => ({ date: r.key.slice(-10), ...(r.value || {}) })).sort((a, b) => (a.date < b.date ? 1 : -1)));
-      } catch { /* the list is a convenience; ignore failures */ }
-    })();
-    return () => { alive = false; };
-  }, [wh, reported]);
-
   // open a report that someone shared as a link
   const openShared = async (w, d) => {
     if (!allowedWh.includes(w)) { toastErr(`You don't have access to ${w}.`); return; }
@@ -2988,25 +2973,7 @@ export default function App() {
     return { openVal, closeVal, openCost, closeCost, mvTot };
   }, [products, openPcs, moves, closingPcs, config]);
 
-  // ---- "needs attention" feed for the stock-report rail ----
-  const attention = useMemo(() => {
-    const out = [];
-    (products || []).forEach((pr) => {
-      const cl = closingPcs(pr.code);
-      const mv = moves[pr.code] || {};
-      const sold = ["out", "whole", "retail"].reduce((a, k) => {
-        const c = mv[k]; return a + (c ? toPcs(c.c, c.b, c.p, pr.pcsCase, pr.pcsOuter) : 0);
-      }, 0);
-      const ct = counts[pr.code];
-      const phys = ct ? toPcs(ct.c, ct.b, ct.p, pr.pcsCase, pr.pcsOuter) : null;
-      if (cl < 0) out.push({ kind: "bad", code: pr.code, title: pr.desc, body: `Closes at ${cl} pcs — check opening or the quantity billed` });
-      else if (sold > 0 && cl < sold) out.push({ kind: "warn", code: pr.code, title: pr.desc, body: `${cl} pcs left · under one day's cover at today's rate` });
-      if (phys !== null && phys - cl !== 0) out.push({ kind: "warn", code: pr.code, title: pr.desc, body: `Counted ${phys} against ${cl} in system · ${phys - cl > 0 ? "+" : ""}${phys - cl} pcs` });
-    });
-    return out.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "bad" ? -1 : 1));
-  }, [products, closingPcs, moves, counts]);
-
-  // ---- notifications ----
+  // ---- notifications (bell in the top bar) ----
   const notifications = useMemo(() => {
     const out = [];
     if (prevBlocked) out.push({ tone: "bad", title: `Report missing for ${fmtDate(prevDate)}`, body: `${wh} can't move on until that day's report is generated.`, run: () => setDate(prevDate) });
@@ -4334,7 +4301,14 @@ export default function App() {
               show all
             </label>
           </div>
-          <div className="split">
+          <div className="rcards">
+            <div className="rcard"><div className="rl">Opening value</div><div className="rv">{inr(totals.openCost)}</div></div>
+            <div className="rcard"><div className="rl">Closing value</div><div className="rv">{inr(totals.closeCost)}</div></div>
+            <div className="rcard"><div className="rl">Stock in</div><div className="rv" style={{ color: "var(--ok)" }}>{totals.mvTot.in || 0}</div></div>
+            <div className="rcard"><div className="rl">Stock out</div><div className="rv" style={{ color: "var(--bad)" }}>{totals.mvTot.out || 0}</div></div>
+            <div className="rcard"><div className="rl">Warehouse</div><div className="rv sm">{wh}</div></div>
+            <div className="rcard"><div className="rl">As on</div><div className="rv sm">{fmtDate(date)}</div></div>
+          </div>
           <div className="gridwrap" style={openMrpCol ? { minHeight: 460 } : undefined}>
             {openMrpCol && <div className="hfback" onClick={() => setOpenMrpCol(null)} />}
             <table className="grid">
@@ -4420,61 +4394,6 @@ export default function App() {
             </table>
           </div>
 
-          <div className="siderail">
-            <div className="panel">
-              <div className="panelhead">Day summary</div>
-              <div className="kv"><span>Opening value</span><b>{inr(totals.openCost)}</b></div>
-              <div className="kv"><span>Stock in</span><b className="oktxt">{totals.mvTot.in ? "+" + totals.mvTot.in + " pcs" : "—"}</b></div>
-              <div className="kv"><span>Retail out</span><b>{totals.mvTot.out ? "−" + totals.mvTot.out + " pcs" : "—"}</b></div>
-              <div className="kv"><span>Wholesale out</span><b>{totals.mvTot.whole ? "−" + totals.mvTot.whole + " pcs" : "—"}</b></div>
-              <div className="kv"><span>Retail extra</span><b>{totals.mvTot.retail ? "−" + totals.mvTot.retail + " pcs" : "—"}</b></div>
-              <div className="kv"><span>Edit / cancel</span><b>{totals.mvTot.edit ? "+" + totals.mvTot.edit + " pcs" : "—"}</b></div>
-              <div className="kv hi"><span>Closing value</span><b>{inr(totals.closeCost)}</b></div>
-              <div className="kv"><span>Movement</span><b className={totals.closeCost - totals.openCost < 0 ? "negtxt" : "oktxt"}>
-                {(totals.closeCost - totals.openCost >= 0 ? "+" : "−") + inr(Math.abs(totals.closeCost - totals.openCost)).replace("₹", "₹")}
-              </b></div>
-            </div>
-
-            <div className="panel">
-              <div className="panelhead">Needs attention {attention.length > 0 && <span className="tag">{attention.length}</span>}</div>
-              {attention.length === 0
-                ? <div className="emptyrail">Nothing flagged. No negative closings, no short cover and no count differences for {fmtDate(date)}.</div>
-                : attention.slice(0, 12).map((a, i) => (
-                    <button key={i} className="alert" type="button" onClick={() => setQuery(a.code)} title="Filter the table to this product">
-                      <span className="ab" style={{ background: a.kind === "bad" ? "#b3261e" : "#e0a21a" }} />
-                      <span><b>{a.title}</b><span className="as" style={{ display: "block" }}>{a.body}</span></span>
-                    </button>
-                  ))}
-              {attention.length > 12 && <div className="emptyrail">+ {attention.length - 12} more</div>}
-            </div>
-
-            <div className="panel">
-              <div className="panelhead">Saved reports {reportList.length > 0 && <span className="tag">{reportList.length}</span>}</div>
-              {reportList.length === 0
-                ? <div className="emptyrail">No reports generated for {wh} yet. Lock a day and generate one — it is then shareable with anyone who can sign in and has access to this warehouse.</div>
-                : reportList.slice(0, 6).map((r) => (
-                    <button key={r.date} className="reportrow" onClick={() => openShared(wh, r.date)}>
-                      <Ic n="file" s={14} />
-                      <span style={{ flex: 1 }}>{fmtDate(r.date)}
-                        <span className="as" style={{ display: "block", color: "var(--ink-4)", fontSize: 11 }}>
-                          {r.closeCost != null ? inr(r.closeCost) : "no snapshot"}{r.negCount ? ` · ${r.negCount} negative` : ""}{r.diffCount ? ` · ${r.diffCount} diff` : ""}
-                        </span>
-                      </span>
-                      <Ic n="arrow" s={13} />
-                    </button>
-                  ))}
-            </div>
-
-            <div className="panel">
-              <div className="panelhead">This day</div>
-              <div className="kv"><span>Warehouse</span><b style={{ fontFamily: "var(--fs)" }}>{wh}</b></div>
-              <div className="kv"><span>Date</span><b>{fmtDate(date)}</b></div>
-              <div className="kv"><span>Status</span><b className={locked ? "exctxt" : "oktxt"}>{locked ? "Locked" : "Open"}</b></div>
-              <div className="kv"><span>Report</span><b className={reported ? "oktxt" : "dim"}>{reported ? "Generated" : "Pending"}</b></div>
-              <div className="kv"><span>Products</span><b>{(products || []).length}</b></div>
-            </div>
-          </div>
-          </div>
         </div>
       )}
 
@@ -4642,9 +4561,6 @@ const CSS = `
 .unct.del:hover{background:var(--bad-bg);border-color:var(--bad)}
 
 /* ================= split layout: table + rail ================= */
-.split{display:grid;grid-template-columns:minmax(0,1fr) 268px;gap:10px;padding:0 12px 12px;align-items:start}
-.split .gridwrap{margin:0}
-.siderail{display:flex;flex-direction:column;gap:10px;position:sticky;top:12px}
 .kv{display:flex;justify-content:space-between;gap:10px;padding:6px 13px;font-size:12px;border-bottom:1px solid #f4f5f8}
 .kv:last-child{border-bottom:none}
 .kv span{color:var(--ink-3)}
@@ -4747,9 +4663,6 @@ const CSS = `
 
 .notedot{position:absolute;top:-5px;right:-5px;background:var(--bad);color:#fff;font-size:9.5px;font-weight:600;min-width:15px;height:15px;border-radius:999px;display:grid;place-items:center;padding:0 3px;border:1.5px solid var(--surf)}
 .notepop{position:absolute;top:calc(100% + 6px);right:0;z-index:60;background:var(--surf);border:1px solid var(--line-2);border-radius:var(--r);box-shadow:var(--sh-lg);width:320px;overflow:hidden}
-.reportrow{display:flex;align-items:center;gap:10px;padding:9px 13px;border-bottom:1px solid var(--line-3);font-size:12.5px;width:100%;background:none;border-left:none;border-right:none;border-top:none;text-align:left}
-.reportrow:hover{background:var(--surf-2)}
-.reportrow:last-child{border-bottom:none}
 
 /* ================= command palette ================= */
 .palovl{align-items:flex-start;padding-top:12vh}
@@ -4865,10 +4778,6 @@ const CSS = `
 .mledrow{display:flex;justify-content:space-between;align-items:center;background:var(--surf);border:1px solid var(--line);border-radius:var(--r);padding:11px 12px;margin-top:7px;font-size:14px}
 .mledrow small{display:block;color:var(--ink-4);font-size:11.5px}
 
-@media (max-width:860px){
-  .split{grid-template-columns:minmax(0,1fr)}
-  .siderail{position:static}
-}
 @media (max-width:640px){
   .shell{grid-template-columns:44px 1fr}
   :root{--rail-w:44px}
