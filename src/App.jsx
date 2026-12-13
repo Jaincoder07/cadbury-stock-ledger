@@ -2406,6 +2406,26 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
         </div>
       ); })()}
 
+      {!shared && (tab === "entry" || tab === "stocktake") && (
+        <div className="daybar">
+          <span className={"livepill" + (locked ? " lock" : "")} title={locked ? "This day is locked" : "This day is open for entry"}>
+            <span className="livedot" />{locked ? `Locked · ${fmtDate(date)}` : `Open · ${fmtDate(date)}`}
+          </span>
+          {isViewer
+            ? <span className="lockpill"><Ic n="eye" s={13} /> View only</span>
+            : !locked && <span className="saved">✓ auto-saved</span>}
+          <div className="spacer" />
+          {!isViewer && <>
+            {!locked && <button className="save" onClick={save} disabled={saving || prevBlocked} title="Lock this day so it can't be edited">{saving ? "Saving…" : "Save & lock day"}</button>}
+            {locked && isAdmin && <button className="ghost2" onClick={reopenDay} disabled={saving || genning}>Reopen day</button>}
+            <button className={"save" + (locked && !reported ? " pulse" : "")} onClick={generateReport}
+              disabled={!locked || genning} title={locked ? "Generate the daily PDF report" : "Save & lock the day first"}>
+              {genning ? "Generating…" : reported ? <>✓ Report generated</> : <><Ic n="file" s={14} /> Generate report</>}
+            </button>
+          </>}
+        </div>
+      )}
+
       <div className="credit">An app by Jain Ankit and Co, Chartered Accountants</div>
       </div>
       </div>
@@ -3739,27 +3759,6 @@ export default function App() {
           </div>
         </div>
         <div className="spacer" />
-        <select className="whsel" value={wh} title="Warehouse"
-          onChange={(e) => { setWh(e.target.value); try { localStorage.setItem("cad:lastwh", e.target.value); } catch { /* ignore */ } e.target.blur(); }}
-          onKeyDown={(e) => { if (e.altKey || e.metaKey || e.ctrlKey) e.preventDefault(); }}>
-          {allowedWh.map((w) => <option key={w}>{w}</option>)}
-        </select>
-        {(tab === "entry" || tab === "stocktake" || tab === "report") && (
-          <span className={"livepill" + (locked ? " lock" : "")} title={locked ? "This day is locked" : "This day is open for entry"}>
-            <span className="livedot" />{locked ? "Locked" : "Open"}
-          </span>
-        )}
-        {date !== todayStr() && <button className="ghost" onClick={() => setDate(todayStr())}>Today</button>}
-        <div className="dategroup">
-          <button className="ghost icon" onClick={() => setDate(addDays(date, -1))} title="Previous day">‹</button>
-          <label className="datechip" title="Pick a date"
-            onClick={() => { try { dateRef.current.showPicker(); } catch { dateRef.current.focus(); } }}>
-            {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(date + "T00:00:00").getDay()]}, {fmtDate(date)}
-            <input ref={dateRef} type="date" value={date} onChange={(e) => setDate(e.target.value)} className="dateinput" tabIndex={-1} />
-          </label>
-          <button className="ghost icon" onClick={() => setDate(addDays(date, +1))} title="Next day">›</button>
-        </div>
-        <span className="bb-sep" />
         <button className="palhintbtn" onClick={() => setPalOpen(true)} title="Search anything">
           <Ic n="search" s={14} /><span className="palkbd">{isMac ? "⌘K" : "Ctrl K"}</span>
         </button>
@@ -3780,25 +3779,25 @@ export default function App() {
         <button className={tab === "report" ? "tab on" : "tab"} onClick={() => setTab("report")}>Stock Report</button>
         <button className={tab === "monthly" ? "tab on" : "tab"} onClick={() => setTab("monthly")}>Monthly</button>
         <button className={tab === "pl" ? "tab on" : "tab"} onClick={() => setTab("pl")}>P&L</button>
-        <button className={tab === "config" ? "tab on" : "tab"} onClick={() => setTab("config")}>Configuration</button>
-        {isAdmin && <button className={tab === "users" ? "tab on" : "tab"} onClick={() => setTab("users")}>Users</button>}
         <div className="spacer" />
-        <button className="ghost2" style={{ marginRight: 8 }} onClick={exportAll} title="Download all tabs as one Excel file"><Ic n="download" /> Export</button>
-        {(tab === "entry" || tab === "stocktake") && isViewer && <span className="lockpill" style={{ padding: "8px 0" }}><><Ic n="eye" s={13} /> View only</></span>}
-        {(tab === "entry" || tab === "stocktake") && !isViewer && (
-          <div className="savebox">
-            {locked
-              ? <span className="lockpill" title={`Locked for ${fmtDate(date)}`}><><Ic n="lock" s={13} /> Locked</></span>
-              : <span className="saved">✓ auto-saved</span>}
-            {!locked && <button className="save" onClick={save} disabled={saving || prevBlocked} title="Lock this day so it can't be edited">{saving ? "Saving…" : "Save & Lock Day"}</button>}
-            {locked && isAdmin && <button className="ghost2" onClick={reopenDay} disabled={saving || genning}>Reopen</button>}
-            <button className={"save" + (locked && !reported ? " pulse" : "")} onClick={generateReport}
-              disabled={!locked || genning} title={locked ? "Generate the daily PDF report" : "Save & Lock the day first"}>
-              {genning ? "Generating…" : reported ? <>✓ Report</> : <><Ic n="file" s={14} /> Report</>}
-            </button>
+        <div className="tabctx">
+          <select className="whsel" value={wh} title="Warehouse"
+            onChange={(e) => { setWh(e.target.value); try { localStorage.setItem("cad:lastwh", e.target.value); } catch { /* ignore */ } e.target.blur(); }}
+            onKeyDown={(e) => { if (e.altKey || e.metaKey || e.ctrlKey) e.preventDefault(); }}>
+            {allowedWh.map((w) => <option key={w}>{w}</option>)}
+          </select>
+          {date !== todayStr() && <button className="ghost" onClick={() => setDate(todayStr())}>Today</button>}
+          <div className="dategroup">
+            <button className="ghost icon" onClick={() => setDate(addDays(date, -1))} title="Previous day">‹</button>
+            <label className="datechip" title="Pick a date"
+              onClick={() => { try { dateRef.current.showPicker(); } catch { dateRef.current.focus(); } }}>
+              {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(date + "T00:00:00").getDay()]}, {fmtDate(date)}
+              <input ref={dateRef} type="date" value={date} onChange={(e) => setDate(e.target.value)} className="dateinput" tabIndex={-1} />
+            </label>
+            <button className="ghost icon" onClick={() => setDate(addDays(date, +1))} title="Next day">›</button>
           </div>
-        )}
-        {tab === "config" && <span className="saved" style={{ padding: "8px 0" }}>changes save automatically</span>}
+          <button className="ghost2 icon" onClick={exportAll} title="Download all tabs as one Excel file"><Ic n="download" s={14} /></button>
+        </div>
       </div>
 
       {!shared && prevBlocked && (tab === "entry" || tab === "stocktake") && (
@@ -4456,6 +4455,7 @@ export default function App() {
             {Object.values(cfgSel).some((v) => v != null) && (
               <button className="ghost2" onClick={() => setCfgSel({})}>✕ Clear filters</button>
             )}
+            <span className="saved" style={{ marginLeft: "auto" }}>✓ changes save automatically</span>
             {!isViewer && <button className="save" onClick={() => setShowAdd(!showAdd)}>{showAdd ? "✕ Close" : "+ Add Product"}</button>}
             {isAdmin && (
               <button className="ghost2" onClick={() => setShowUpload(!showUpload)}>
@@ -4838,6 +4838,10 @@ const CSS = `
 .tab:hover{color:var(--ink);background:var(--surf-3)}
 .tab.on{color:var(--acc);border-bottom-color:var(--acc);font-weight:600;background:var(--acc-bg)}
 
+.tabctx{display:flex;align-items:center;gap:7px;padding:6px 0 6px 10px;margin-left:6px;border-left:1px solid var(--line)}
+.tabctx .whsel{max-width:160px}
+.daybar{position:sticky;bottom:0;z-index:20;display:flex;align-items:center;gap:10px;padding:9px 14px;background:var(--surf);border-top:1px solid var(--line-2);box-shadow:0 -2px 10px rgba(20,24,30,.05)}
+.daybar .saved{font-size:12px}
 /* ================= toolbars / filters ================= */
 .toolbar{display:flex;gap:9px;align-items:center;padding:11px 12px 8px;flex-wrap:wrap}
 .search{flex:1;min-width:200px;padding:6px 11px;border:1px solid var(--line-2);border-radius:var(--r-sm);background:var(--surf);font-size:12.5px;color:var(--ink)}
