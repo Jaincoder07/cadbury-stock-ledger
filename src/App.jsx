@@ -747,6 +747,8 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
   const [payPending, setPayPending] = useState([]); // pending invoices for the chosen party
   const [partyForm, setPartyForm] = useState(null);
   const [company, setCompany] = useState(COMPANY_DEFAULT);
+  const [impact, setImpact] = useState(null);      // stock position after posting {warehouse,date,rows}
+  const [impactBusy, setImpactBusy] = useState(false);
   const [coForm, setCoForm] = useState(null);
   const [preview, setPreview] = useState(null);    // {doc, heading, prefix, showPricing}
   const [dbErr, setDbErr] = useState(null);
@@ -884,6 +886,32 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
   };
   const snapItems = (items) => items.map((it) => ({ code: it.code, c: it.c, b: it.b, p: it.p }));
 
+  // live stock position (same numbers as the Stock Report) for the items on a posted document
+  const loadImpact = async (doc) => {
+    if (!doc || !doc.warehouse || !(doc.items || []).length) { setImpact(null); return; }
+    setImpactBusy(true);
+    try {
+      const [openAll, mv] = await Promise.all([
+        resolveOpening(doc.warehouse, doc.date, products || []),
+        kvGet(mvKey(doc.warehouse, doc.date)),
+      ]);
+      const codes = [...new Set(doc.items.map((it) => it.code))];
+      const rows = codes.map((code) => {
+        const pr = prodByCode[code] || { code, desc: code, pcsCase: 1, pcsOuter: 1 };
+        const op = asCBP((openAll || {})[code], pr);
+        const row = (mv || {})[code] || {};
+        const cl = borrow(computeClosing(op, row), pr);
+        return { code, desc: pr.desc, pr, open: op, row, closing: cl };
+      });
+      setImpact({ warehouse: doc.warehouse, date: doc.date, rows });
+    } catch (e) { setDbErr("Stock position: " + (e.message || e)); }
+    setImpactBusy(false);
+  };
+  useEffect(() => {
+    if (editing && editing.kind === "invoice" && editing.posted) loadImpact(editing);
+    else setImpact(null);
+  }, [editing?.id, editing?.posted?.at]);
+
   // ---- invoice actions ----
   const saveDraftInvoice = async (inv) => { const list = invoices.slice(); const i = list.findIndex((x) => x.id === inv.id); if (i >= 0) list[i] = inv; else list.push(inv); await saveInvoices(list); };
   const postInvoice = async (inv) => {
@@ -893,8 +921,8 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
       if (locked && !isAdmin) { alert(`${fmtDate(inv.date)} is locked. Ask an admin to reopen it.`); setBusy(false); return; }
       await postMovement(inv.warehouse, inv.date, "whole", inv.items, inv.posted?.items);
       const updated = { ...inv, posted: { at: new Date().toISOString(), by: myEmail, items: snapItems(inv.items) } };
-      await saveDraftInvoice(updated); setEditing(null);
-      alert(`Invoice ${inv.no} posted — wholesale stock-out on ${fmtDate(inv.date)} (${inv.warehouse}).`);
+      await saveDraftInvoice(updated); setEditing(updated);
+      await loadImpact(updated);
     } catch (e) { setDbErr("Post failed: " + (e.message || e)); }
     setBusy(false);
   };
@@ -1274,8 +1302,10 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
             <div style={{ display: "flex", gap: 10 }}>
               {!ro && editing.kind === "invoice" && <>
                 <button className="ghost2" onClick={() => saveDraftInvoice(editing).then(() => alert("Saved."))} disabled={busy}>Save draft</button>
-                {editing.posted && <button className="ghost2" onClick={() => unpostInvoice(editing)} disabled={busy}>Reverse post</button>}
-                <button className="save" onClick={() => postInvoice(editing)} disabled={busy || !editing.partyId || editing.items.length === 0}>{busy ? "…" : editing.posted ? "Re-post" : "Post to stock (WS out)"}</button>
+                {editing.posted && <button className="ghost2" title="Removes this invoice's stock-out from the day — the invoice stays, stock goes back" onClick={() => unpostInvoice(editing)} disabled={busy}>Undo stock posting</button>}
+                <button className="save" title={editing.posted ? "Replaces the earlier stock-out with the lines as they are now" : "Records these lines as a Wholesale stock-out on the invoice date"}
+                  onClick={() => postInvoice(editing)} disabled={busy || !editing.partyId || editing.items.length === 0}>
+                  {busy ? "…" : editing.posted ? "Update stock posting" : "Post to stock (WS out)"}</button>
               </>}
               {!ro && editing.kind === "so" && <>
                 <button className="ghost2" disabled={busy} onClick={async () => {
@@ -1297,6 +1327,55 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
               </>}
             </div>
           </div>
+
+          {editing.kind === "invoice" && editing.posted && (
+            <div className="report" style={{ marginTop: 14 }}>
+              <div className="toolbar">
+                <div className="ptitle" style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#2a2018" }}>
+                  Stock position after posting — {impact?.warehouse || editing.warehouse} · {fmtDate(editing.date)}
+                </div>
+                <div className="spacer" />
+                <span className="dim" style={{ fontSize: 12, marginRight: 10 }}>
+                  Posted {new Date(editing.posted.at).toLocaleString("en-IN")}{editing.posted.by ? ` by ${String(editing.posted.by).split("@")[0]}` : ""}
+                </span>
+                <button className="ghost2" onClick={() => loadImpact(editing)} disabled={impactBusy}>{impactBusy ? "…" : "↻ Refresh"}</button>
+              </div>
+              <div className="gridwrap" style={{ maxHeight: "none" }}>
+                <table className="grid">
+                  <thead><tr>
+                    <th className="stick code">Code</th><th className="stick desc">Product</th>
+                    <th>Opening</th><th>Pcs</th>
+                    {MOVES.map((m) => <th key={m.key} style={{ color: m.color }}>{m.label}</th>)}
+                    <th>Closing</th><th>Pcs</th>
+                  </tr></thead>
+                  <tbody>
+                    {(impact?.rows || []).map((r) => {
+                      const clPcs = cbpPcs(r.closing, r.pr);
+                      return (
+                        <tr key={r.code}>
+                          <td className="stick code mono">{r.code}</td>
+                          <td className="stick desc">{r.desc}</td>
+                          <td className="num mono">{r.open.c}·{r.open.b}·{r.open.p}</td>
+                          <td className="num">{cbpPcs(r.open, r.pr)}</td>
+                          {MOVES.map((m) => { const cell = r.row[m.key]; const has = cell && (cell.c || cell.b || cell.p);
+                            return <td key={m.key} className="num mono" style={has ? { color: m.color, fontWeight: 700 } : { opacity: 0.35 }}>
+                              {has ? `${cell.c || 0}·${cell.b || 0}·${cell.p || 0}` : "—"}</td>; })}
+                          <td className="num mono" style={{ fontWeight: 700 }}>{r.closing.c}·{r.closing.b}·{r.closing.p}</td>
+                          <td className={"num " + (clPcs < 0 ? "negtxt" : "")} style={{ fontWeight: 700 }}>{clPcs}</td>
+                        </tr>
+                      );
+                    })}
+                    {impact && impact.rows.length === 0 && <tr><td colSpan={10} className="dim" style={{ padding: 14 }}>No items.</td></tr>}
+                    {!impact && <tr><td colSpan={10} className="dim" style={{ padding: 14 }}>{impactBusy ? "Loading stock position…" : "—"}</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+              {(impact?.rows || []).some((r) => cbpPcs(r.closing, r.pr) < 0) && (
+                <div className="aperr" style={{ margin: "10px 18px" }}>⚠ One or more items close negative on this day — check the opening stock or the quantities billed.</div>
+              )}
+              <div className="hint">Same figures as the Stock Report for {fmtDate(editing.date)}. This invoice sits in the <b>Wholesale</b> column.</div>
+            </div>
+          )}
         </div>
       )}
 
