@@ -1491,8 +1491,11 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
   const psFiltered = useMemo(() => { const q = dPickQuery.trim().toLowerCase(); if (!q) return [];
     return (products || []).filter((p) => p.desc.toLowerCase().includes(q) || p.code.toLowerCase().includes(q)).slice(0, 8); }, [dPickQuery, products]);
   // amount paid against an invoice, and its outstanding balance
-  // a payment counts only once accounts have approved it — reps raise drafts
-  const payApproved = (p) => !!p.approved;
+  // A payment counts once accounts have approved it. Payments recorded before
+  // approval existed have no `approved` key at all — those are treated as
+  // approved, so historical ledgers don't change. Only an explicit null, which
+  // is what the rep app writes, means "pending".
+  const payApproved = (p) => !("approved" in p) || !!p.approved;
   const paidFor = (invId) => payments.filter((p) => p.invoiceId === invId && payApproved(p)).reduce((a, p) => a + (Number(p.amount) || 0), 0);
   // pending (not fully paid) invoices for a party, across all warehouses
   const loadPending = async (pid) => {
@@ -2194,11 +2197,11 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
           <ListTable rows={payments} cols={["Date", "Party", "Invoice", "Amount", "Mode", "Collected by", "Status"]}
             render={(x) => [fmtDate(x.date), partyName(x.partyId), (invoices.find((i) => i.id === x.invoiceId)?.no) || x.invoiceId || "—", inr(x.amount), x.mode,
               (x.by || "office").split("@")[0],
-              x.approved
+              payApproved(x)
                 ? <span className="oktxt">✓ approved</span>
                 : <span className="exctxt"><Ic n="clock" s={12} /> pending</span>]}
-            onOpen={!ro ? (x) => (x.approved ? unapprovePayment(x) : approvePayment(x)) : null}
-            openLabel={(x) => (x.approved ? "Un-approve" : "Approve")}
+            onOpen={!ro ? (x) => (payApproved(x) ? unapprovePayment(x) : approvePayment(x)) : null}
+            openLabel={(x) => (payApproved(x) ? "Un-approve" : "Approve")}
             onView={(x) => openPreview(x, "payment")} onPDF={(x) => docPDF({ ...x, no: x.no || "RCPT-" + String(x.id || "").replace(/^pay_/, "") }, "", "Receipt", true, "payment")}
             onDelete={isAdmin ? (x) => { const prev = payments; savePayments(payments.filter((y) => y.id !== x.id)); toastUndo(`Payment of ${inr(x.amount)} deleted`, () => savePayments(prev)); } : null} />
         </div>
@@ -2564,7 +2567,7 @@ function SalesRepMobile({ allowedWh, wh, setWh, products, config, myEmail, signO
     if (!pid) { setPayPending([]); return; }
     let list = [];
     for (const w of allowedWh) { const inv = (await kvGet(invoicesKey(w))) || []; list = list.concat(inv.filter((i) => i.partyId === pid).map((i) => ({ ...i, _w: w }))); }
-    const paid = (id) => payments.filter((p) => p.invoiceId === id && p.approved).reduce((a, p) => a + (Number(p.amount) || 0), 0);
+    const paid = (id) => payments.filter((p) => p.invoiceId === id && (!("approved" in p) || p.approved)).reduce((a, p) => a + (Number(p.amount) || 0), 0);
     const total = (i) => (i.items || []).reduce((a, it) => a + toPcs(it.c, it.b, it.p, it.pcsCase, it.pcsOuter) * (Number(it.rate) || 0), 0);
     setPayPending(list.map((i) => ({ ...i, _bal: total(i) - paid(i.id) })).filter((i) => i._bal > 0.01));
   };
@@ -2606,10 +2609,10 @@ function SalesRepMobile({ allowedWh, wh, setWh, products, config, myEmail, signO
       const p = parties.find((x) => x.id === pid);
       if (p && Number(p.opening)) tx.push({ date: "0000-00-00", type: "Opening", debit: p.opening > 0 ? p.opening : 0, credit: p.opening < 0 ? -p.opening : 0 });
       invAll.forEach((i) => tx.push({ date: i.date, type: `Invoice ${i.no}`, debit: total(i), credit: 0 }));
-      payments.filter((x) => x.partyId === pid && x.approved).forEach((x) => tx.push({ date: x.date, type: "Payment", debit: 0, credit: Number(x.amount) || 0 }));
+      payments.filter((x) => x.partyId === pid && (!("approved" in x) || x.approved)).forEach((x) => tx.push({ date: x.date, type: "Payment", debit: 0, credit: Number(x.amount) || 0 }));
       cnotes.filter((x) => x.partyId === pid && (x.posted || x.approved)).forEach((x) => tx.push({ date: x.date, type: x.type === "return" ? "Return" : "Credit Note", debit: 0, credit: (x.items && x.items.length) ? total(x) : (Number(x.amount) || 0) }));
       // what the rep has sent in but accounts hasn't cleared yet, shown separately
-      const waiting = payments.filter((x) => x.partyId === pid && !x.approved).reduce((a, x) => a + (Number(x.amount) || 0), 0);
+      const waiting = payments.filter((x) => x.partyId === pid && "approved" in x && !x.approved).reduce((a, x) => a + (Number(x.amount) || 0), 0);
       if (waiting) tx.push({ date: "9999-99-99", type: "Awaiting approval", debit: 0, credit: 0, pending: waiting });
       tx.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
       let bal = 0; tx.forEach((t) => { bal += t.debit - t.credit; t.balance = bal; });
