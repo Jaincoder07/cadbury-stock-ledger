@@ -632,19 +632,54 @@ function gridMove(el, dir) {
   return false;
 }
 
-function NumCell({ value, onChange, accent, disabled }) {
+// "2c3b4p", "2c 3b", "2 3 4", "2-3-4" or a tab-separated paste -> {c,b,p}
+function parseCBP(text) {
+  const t = String(text).trim().toLowerCase();
+  if (!t) return null;
+  if (/[cbp]/.test(t)) {
+    const out = { c: 0, b: 0, p: 0 }; let hit = false;
+    for (const m of t.matchAll(/(-?\d+(?:\.\d+)?)\s*([cbp])/g)) { out[m[2]] = Math.round(Number(m[1])); hit = true; }
+    return hit ? out : null;
+  }
+  const parts = t.split(/[\s,\t·\-/]+/).filter((x) => x !== "" && /^-?\d+$/.test(x));
+  if (parts.length < 2) return null;
+  return { c: +parts[0] || 0, b: +parts[1] || 0, p: +(parts[2] || 0) || 0 };
+}
+
+function NumCell({ value, onChange, onTriple, accent, disabled }) {
   const [v, setV] = useState(value === 0 || value == null ? "" : String(value));
   useEffect(() => { setV(value === 0 || value == null ? "" : String(value)); }, [value]);
+  const commit = (raw) => {
+    const t = parseCBP(raw);
+    if (t && onTriple) { onTriple(t); setV(t.c === 0 ? "" : String(t.c)); return true; }
+    const n = parseInt(raw, 10);
+    onChange(isNaN(n) ? 0 : n);
+    return false;
+  };
   const onKey = (e) => {
-    if (e.key === "Enter") { e.target.blur(); return; }
-    const el = e.target, atStart = el.selectionStart === 0 && el.selectionEnd === 0;
+    const el = e.target;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      commit(v);
+      // Enter walks down the column like a spreadsheet; Shift+Enter walks back up
+      if (!gridMove(el, e.shiftKey ? "up" : "down")) el.blur();
+      return;
+    }
+    if (e.key === "Escape") { setV(value === 0 || value == null ? "" : String(value)); el.blur(); return; }
+    const atStart = el.selectionStart === 0 && el.selectionEnd === 0;
     const atEnd = el.selectionStart === el.value.length && el.selectionEnd === el.value.length;
     let dir = null;
     if (e.key === "ArrowUp") dir = "up";
     else if (e.key === "ArrowDown") dir = "down";
     else if (e.key === "ArrowLeft" && atStart) dir = "left";
     else if (e.key === "ArrowRight" && atEnd) dir = "right";
-    if (dir && gridMove(el, dir)) e.preventDefault();
+    if (dir) { commit(v); if (gridMove(el, dir)) e.preventDefault(); }
+  };
+  const onPaste = (e) => {
+    const text = (e.clipboardData || window.clipboardData).getData("text");
+    if (!text || !/[\s\t cbp]/i.test(text.trim())) return;   // a bare number pastes normally
+    const t = parseCBP(text.split(/\r?\n/)[0]);
+    if (t && onTriple) { e.preventDefault(); onTriple(t); setV(t.c === 0 ? "" : String(t.c)); }
   };
   return (
     <input
@@ -653,14 +688,14 @@ function NumCell({ value, onChange, accent, disabled }) {
       value={v}
       disabled={disabled}
       style={accent ? { color: accent } : undefined}
+      title={onTriple ? "Type 2c3b for 2 cases 3 boxes · Enter moves down" : undefined}
+      onFocus={(e) => e.target.select()}
       onChange={(e) => {
-        const raw = e.target.value.replace(/[^0-9\-]/g, "");
+        const raw = onTriple ? e.target.value.replace(/[^0-9\-cbp\s]/gi, "") : e.target.value.replace(/[^0-9\-]/g, "");
         setV(raw);
       }}
-      onBlur={() => {
-        const n = parseInt(v, 10);
-        onChange(isNaN(n) ? 0 : n);
-      }}
+      onBlur={() => commit(v)}
+      onPaste={onPaste}
       onKeyDown={onKey}
     />
   );
@@ -1078,6 +1113,11 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
     if (f === "disc" && it.mrp) it.rate = Math.round(it.mrp * (1 - Number(v) / 100) * 100) / 100;
     if (f === "rate" && it.mrp) it.disc = Math.round((1 - Number(v) / it.mrp) * 10000) / 100;
     items[i] = it; return { ...e, items };
+  });
+  const setLineTriple = (i, t) => setEditing((e) => {
+    const items = e.items.slice();
+    items[i] = { ...items[i], c: t.c || 0, b: t.b || 0, p: t.p || 0 };
+    return { ...e, items };
   });
   // re-suggest discounts for all lines when the party changes
   const reSuggest = (partyId) => setEditing((e) => ({ ...e, partyId, items: (e.items || []).map((it) => {
@@ -1507,7 +1547,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
                 <td className="stick code mono">{it.code}</td>
                 <td className="stick desc">{it.desc}</td>
                 <td className="num dim">{it.mrp}</td>
-                <td className="inp"><NumCell value={it.c} onChange={(v) => setLine(idx, "c", v)} /></td>
+                <td className="inp"><NumCell value={it.c} onChange={(v) => setLine(idx, "c", v)} onTriple={(t) => setLineTriple(idx, t)} /></td>
                 <td className="inp"><NumCell value={it.b} onChange={(v) => setLine(idx, "b", v)} /></td>
                 <td className="inp"><NumCell value={it.p} onChange={(v) => setLine(idx, "p", v)} /></td>
                 <td className="num">{linePcs(it)}</td>
@@ -2330,6 +2370,13 @@ export default function App() {
       return next;
     });
   };
+  const setCountTriple = (code, t) => {
+    setCounts((prev) => {
+      const next = { ...prev, [code]: { c: t.c || 0, b: t.b || 0, p: t.p || 0 } };
+      kvSetBg(countKey(wh, date), next);
+      return next;
+    });
+  };
   const clearCount = (code) => {
     setCounts((prev) => {
       const next = { ...prev };
@@ -2583,6 +2630,17 @@ export default function App() {
       const cell = { ...(row[moveKey] || { c: 0, b: 0, p: 0 }) };
       cell[dim] = val;
       row[moveKey] = cell;
+      next[code] = row;
+      kvSetBg(mvKey(wh, date), next);
+      return next;
+    });
+    setSavedAt(new Date());
+  };
+  const setCellTriple = (code, moveKey, t) => {
+    setMoves((prev) => {
+      const next = { ...prev };
+      const row = { ...(next[code] || {}) };
+      row[moveKey] = { c: t.c || 0, b: t.b || 0, p: t.p || 0 };
       next[code] = row;
       kvSetBg(mvKey(wh, date), next);
       return next;
@@ -3702,7 +3760,7 @@ export default function App() {
                       <td className="num dim">{p.mrp}</td>
                       <td className="cbp">{od.c}·{od.b}·{od.p}</td>
                       <td className="num dim">{o}</td>
-                      <td className="inp"><NumCell value={cell.c} accent={activeMv.color} disabled={!canEdit} onChange={(v) => setCell(p.code, activeMove, "c", v)} /></td>
+                      <td className="inp"><NumCell value={cell.c} accent={activeMv.color} disabled={!canEdit} onChange={(v) => setCell(p.code, activeMove, "c", v)} onTriple={(t) => setCellTriple(p.code, activeMove, t)} /></td>
                       <td className="inp"><NumCell value={cell.b} accent={activeMv.color} disabled={!canEdit} onChange={(v) => setCell(p.code, activeMove, "b", v)} /></td>
                       <td className="inp"><NumCell value={cell.p} accent={activeMv.color} disabled={!canEdit} onChange={(v) => setCell(p.code, activeMove, "p", v)} /></td>
                       <td className="num" style={{ color: activeMv.color, fontWeight: 600 }}>{toPcs(cell.c, cell.b, cell.p, p.pcsCase, p.pcsOuter) || ""}</td>
@@ -3791,7 +3849,7 @@ export default function App() {
                       <td className="num dim">{p.mrp}</td>
                       <td className="cbp closing">{cd.c}·{cd.b}·{cd.p}</td>
                       <td className="num closing">{cl}</td>
-                      <td className="inp"><NumCell value={ct ? ct.c : 0} accent="#0a6e7a" disabled={!canEdit} onChange={(v) => setCount(p.code, "c", v)} /></td>
+                      <td className="inp"><NumCell value={ct ? ct.c : 0} accent="#0a6e7a" disabled={!canEdit} onChange={(v) => setCount(p.code, "c", v)} onTriple={(t) => setCountTriple(p.code, t)} /></td>
                       <td className="inp"><NumCell value={ct ? ct.b : 0} accent="#0a6e7a" disabled={!canEdit} onChange={(v) => setCount(p.code, "b", v)} /></td>
                       <td className="inp"><NumCell value={ct ? ct.p : 0} accent="#0a6e7a" disabled={!canEdit} onChange={(v) => setCount(p.code, "p", v)} /></td>
                       <td className="num">{ct ? phys : "–"}</td>
