@@ -9,10 +9,35 @@ const PROD_URL = "https://jrnofxyxpvgzdtmdohjq.supabase.co";
 const PROD_ANON =
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Impybm9meHl4cHZnemR0bWRvaGpxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA4MjE4MDIsImV4cCI6MjA5NjM5NzgwMn0.ms3PDpHFhCNCI69TeE5Y_7uZMVfagUKV54OcyPfzpv8";
 
+// In dev, refuse to fall back to production. Without this a missing or renamed
+// .env.local would silently point a laptop at the live database, with nothing
+// on screen to say so. Production builds are unaffected and use the defaults.
+if (import.meta.env.DEV && !import.meta.env.VITE_SUPABASE_URL) {
+  const msg =
+    "No VITE_SUPABASE_URL found, so this dev server would connect to the LIVE database.\n\n" +
+    "Create cadbury-stock-ledger/.env.local with your staging project:\n\n" +
+    "  VITE_SUPABASE_URL=https://<your-staging-ref>.supabase.co\n" +
+    "  VITE_SUPABASE_ANON_KEY=<staging anon key>\n" +
+    "  VITE_ENABLE_WHOLESALE=true\n\n" +
+    "Then restart: npm run dev";
+  document.body.innerHTML =
+    '<pre style="font:14px/1.6 ui-monospace,Menlo,monospace;color:#b3261e;background:#fdeeea;' +
+    'border:1px solid #f4cdc6;border-radius:10px;margin:40px auto;max-width:720px;padding:24px;white-space:pre-wrap">' +
+    msg.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c])) +
+    "</pre>";
+  throw new Error("Refusing to connect dev to the production database — see the page for setup.");
+}
+
 const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL || PROD_URL).replace(/\/rest\/v1\/?$/, "");
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || PROD_ANON;
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+// a one-line reminder in the console of which database this tab is talking to
+if (import.meta.env.DEV) {
+  const ref = (SUPABASE_URL.match(/\/\/([^.]+)\./) || [])[1] || SUPABASE_URL;
+  console.info(`%c Anchor · database: ${ref} `, "background:#8e2630;color:#fff;padding:2px 6px;border-radius:4px");
+}
 
 // optional error hook so the app can show a banner
 let errHandler = null;
