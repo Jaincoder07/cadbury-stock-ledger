@@ -716,9 +716,9 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
   const [preview, setPreview] = useState(null);    // {doc, heading, prefix, showPricing}
   const [dbErr, setDbErr] = useState(null);
   const [busy, setBusy] = useState(false);
-  const openPreview = (doc, kind) => setPreview({ doc,
-    heading: kind === "so" ? "SALES ORDER" : kind === "return" ? "RETURN NOTE" : "WHOLESALE INVOICE",
-    prefix: kind === "so" ? "SO" : kind === "return" ? "Return" : "Invoice",
+  const openPreview = (doc0, kind) => setPreview({ doc: kind === "payment" ? { ...doc0, no: doc0.no || "RCPT-" + String(doc0.id || "").replace(/^pay_/, "") } : doc0, kind,
+    heading: kind === "so" ? "SALES ORDER" : kind === "return" ? "CREDIT NOTE" : kind === "payment" ? "PAYMENT RECEIPT" : "WHOLESALE INVOICE",
+    prefix: kind === "so" ? "SO" : kind === "return" ? "CreditNote" : kind === "payment" ? "Receipt" : "Invoice",
     showPricing: kind !== "so" });
 
   const prodByCode = useMemo(() => { const m = {}; (products || []).forEach((p) => (m[p.code] = p)); return m; }, [products]);
@@ -923,10 +923,10 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
       const tx = [];
       const p = parties.find((x) => x.id === pid);
       if (p && Number(p.opening)) tx.push({ date: "0000-00-00", type: "Opening", ref: "", debit: p.opening > 0 ? p.opening : 0, credit: p.opening < 0 ? -p.opening : 0 });
-      invAll.forEach((i) => tx.push({ date: i.date, type: "Invoice", ref: `${i.no} · ${i._w}`, debit: docTotal(i), credit: 0 }));
-      payments.filter((x) => x.partyId === pid).forEach((x) => tx.push({ date: x.date, type: "Payment", ref: x.mode || "", debit: 0, credit: Number(x.amount) || 0 }));
+      invAll.forEach((i) => tx.push({ date: i.date, type: "Invoice", ref: `${i.no} · ${i._w}`, debit: docTotal(i), credit: 0, doc: i, kind: "invoice" }));
+      payments.filter((x) => x.partyId === pid).forEach((x) => tx.push({ date: x.date, type: "Payment", ref: `${x.mode || "Receipt"}${invAll.find((i) => i.id === x.invoiceId) ? " · " + invAll.find((i) => i.id === x.invoiceId).no : ""}`, debit: 0, credit: Number(x.amount) || 0, doc: x, kind: "payment" }));
       // only APPROVED (issued) credit notes affect the ledger — drafts await accounts approval
-      cnotes.filter((x) => x.partyId === pid && (x.posted || x.approved)).forEach((x) => tx.push({ date: x.date, type: "Credit Note", ref: x.no || "", debit: 0, credit: (x.items && x.items.length) ? docTotal(x) : (Number(x.amount) || 0) }));
+      cnotes.filter((x) => x.partyId === pid && (x.posted || x.approved)).forEach((x) => tx.push({ date: x.date, type: "Credit Note", ref: x.no || "", debit: 0, credit: (x.items && x.items.length) ? docTotal(x) : (Number(x.amount) || 0), doc: x, kind: "return" }));
       tx.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
       let bal = 0; tx.forEach((t) => { bal += t.debit - t.credit; t.balance = bal; });
       setLedgerRows(tx);
@@ -940,9 +940,22 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
     doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(90, 74, 58); doc.text("Mondelez Distribution", 14, 21.5);
     doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.setTextColor(42, 32, 24); doc.text(heading, W - 14, 16, { align: "right" });
   };
-  const docPDF = (d, heading, prefix, showPricing = true) => {
+  const docPDF = (d, heading, prefix, showPricing = true, kind) => {
     const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" }); const W = doc.internal.pageSize.getWidth();
     brandHead(doc, W, heading);
+    if (kind === "payment") {
+      doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(90, 74, 58);
+      doc.text(`No: ${d.no}`, W - 14, 22, { align: "right" }); doc.text(`Date: ${fmtDate(d.date)}`, W - 14, 26.5, { align: "right" });
+      autoTable(doc, { startY: 36, theme: "grid",
+        body: [["Received from", partyName(d.partyId)], ["Amount", "Rs " + Math.round(Number(d.amount) || 0).toLocaleString("en-IN")],
+          ["Mode", d.mode || "—"], ["Against invoice", (invoices.find((i) => i.id === d.invoiceId)?.no) || d.invoiceId || "—"],
+          ["Remarks", d.note || "—"], ["Recorded by", d.by || "—"]],
+        styles: { font: "helvetica", fontSize: 9.5, cellPadding: 2, textColor: [42, 32, 24], lineColor: [210, 194, 168] },
+        columnStyles: { 0: { fontStyle: "bold", cellWidth: 50, fillColor: [249, 245, 237] } } });
+      const H0 = doc.internal.pageSize.getHeight(); doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(150, 138, 114);
+      doc.text("An app by Jain Ankit and Co, Chartered Accountants", 14, H0 - 8);
+      doc.save(`${prefix}_${d.no}_${d.date}.pdf`); return;
+    }
     doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(90, 74, 58);
     doc.text(`No: ${d.no}`, W - 14, 22, { align: "right" }); doc.text(`Date: ${fmtDate(d.date)}`, W - 14, 26.5, { align: "right" });
     doc.text(`Warehouse: ${d.warehouse || wh}`, 14, 26);
@@ -1237,7 +1250,10 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
                 <tbody>
                   {ledgerRows.map((t, i) => (
                     <tr key={i}>
-                      <td>{t.date === "0000-00-00" ? "Opening" : fmtDate(t.date)}</td><td>{t.type}</td><td className="stick desc" style={{ left: 0 }}>{t.ref}</td>
+                      <td>{t.date === "0000-00-00" ? "Opening" : fmtDate(t.date)}</td><td>{t.type}</td>
+                      <td className="stick desc" style={{ left: 0 }}>
+                        {t.doc ? <button className="reflink" onClick={() => openPreview(t.doc, t.kind)} title="Open">{t.ref}</button> : t.ref}
+                      </td>
                       <td className="num">{t.debit ? inr(t.debit) : ""}</td><td className="num">{t.credit ? inr(t.credit) : ""}</td>
                       <td className="num"><b>{inr(Math.abs(t.balance))} {t.balance >= 0 ? "Dr" : "Cr"}</b></td>
                     </tr>
@@ -1273,7 +1289,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
             <div className="ovlbar">
               <b>{preview.heading} · {d.no}</b>
               <div style={{ display: "flex", gap: 8 }}>
-                <button className="save" onClick={() => docPDF(d, preview.heading, preview.prefix, sp)}>⬇ Download PDF</button>
+                <button className="save" onClick={() => docPDF(d, preview.heading, preview.prefix, sp, preview.kind)}>⬇ Download PDF</button>
                 <button className="ghost2" onClick={() => setPreview(null)}>✕ Close</button>
               </div>
             </div>
@@ -1290,7 +1306,22 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
                   <div style={{ fontSize: 12, color: "#6b5a45" }}>Date: {fmtDate(d.date)}</div>
                 </div>
               </div>
-              <div style={{ margin: "10px 0", fontSize: 13 }}><b>Billed to:</b> {partyName(d.partyId)}</div>
+              <div style={{ margin: "10px 0", fontSize: 13 }}><b>{preview.kind === "payment" ? "Received from:" : "Billed to:"}</b> {partyName(d.partyId)}</div>
+              {preview.kind === "payment" ? (
+                <table className="invtable">
+                  <tbody>
+                    <tr><th style={{ textAlign: "left", width: 170 }}>Amount</th><td style={{ textAlign: "left", fontWeight: 800 }}>{inr(d.amount)}</td></tr>
+                    <tr><th style={{ textAlign: "left" }}>Mode</th><td style={{ textAlign: "left" }}>{d.mode || "—"}</td></tr>
+                    <tr><th style={{ textAlign: "left" }}>Against invoice</th><td style={{ textAlign: "left" }}>{(invoices.find((i) => i.id === d.invoiceId)?.no) || d.invoiceId || "—"}</td></tr>
+                    <tr><th style={{ textAlign: "left" }}>Remarks</th><td style={{ textAlign: "left" }}>{d.note || "—"}</td></tr>
+                    <tr><th style={{ textAlign: "left" }}>Recorded by</th><td style={{ textAlign: "left" }}>{d.by || "—"}</td></tr>
+                  </tbody>
+                </table>
+              ) : (d.items || []).length === 0 ? (
+                <div className="dim" style={{ padding: "14px 0", fontSize: 13 }}>
+                  No line items on this document. {preview.kind === "return" && <>Amount credited: <b>{inr(d.amount || 0)}</b></>}
+                </div>
+              ) : (
               <table className="invtable">
                 <thead><tr>
                   <th>#</th><th style={{ textAlign: "left" }}>Product</th><th>MRP</th><th>C·B·P</th><th>Pcs</th>
@@ -1307,6 +1338,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
                 </tbody>
                 {sp && <tfoot><tr><td colSpan={6} style={{ textAlign: "right", fontWeight: 800 }}>Total</td><td style={{ fontWeight: 800 }}>{inr(docTotal(d))}</td></tr></tfoot>}
               </table>
+              )}
             </div>
           </div>
         </div>
@@ -3325,6 +3357,9 @@ export default function App() {
 }
 
 const CSS = `
+.reflink{background:none;border:none;padding:0;font:inherit;color:#6b1f24;text-decoration:underline;cursor:pointer;text-align:left}
+.reflink:hover{color:#8f2a30}
+
 * { box-sizing: border-box; }
 .wrap { font-family: 'IBM Plex Sans', system-ui, sans-serif; background: #f4efe6; color: #2a2018; min-height: 100vh; }
 .wrap input, .wrap select, .wrap button { font-family: inherit; }
