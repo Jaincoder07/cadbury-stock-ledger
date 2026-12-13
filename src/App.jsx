@@ -3867,7 +3867,7 @@ const CSS = `
   --rail-w:54px;
   --t:.15s cubic-bezier(.4,0,.2,1);
   --fs:'Inter',-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
-  --fm:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
+  --fm:'Inter',-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
 }
 *{box-sizing:border-box}
 .wrap{font-family:var(--fs);background:var(--bg);color:var(--ink);min-height:100vh;-webkit-font-smoothing:antialiased;font-size:12.5px;letter-spacing:-.07px;font-feature-settings:'cv05','ss01','tnum'}
@@ -3875,11 +3875,11 @@ const CSS = `
 .wrap button{transition:background var(--t),border-color var(--t),color var(--t),box-shadow var(--t);cursor:pointer}
 .wrap input,.wrap select,.wrap textarea{transition:border-color var(--t),box-shadow var(--t),background var(--t)}
 .mono,.num,.cbp,.rv,.grid td.num,.invtable td{font-variant-numeric:tabular-nums}
-.mono{font-family:var(--fm);font-size:11.5px;letter-spacing:-.2px}
+.mono{font-family:var(--fm);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 
 /* ================= shell: icon rail + main ================= */
-.shell{display:grid;grid-template-columns:var(--rail-w) 1fr;min-height:100vh}
-.rail{background:var(--surf);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding:11px 0;gap:3px;position:sticky;top:0;height:100vh}
+.shell{display:grid;grid-template-columns:var(--rail-w) minmax(0,1fr);min-height:100vh}
+.rail{background:var(--surf);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding:11px 0;gap:3px;position:sticky;top:0;align-self:start;height:100vh;z-index:40}
 .rmk{width:32px;height:32px;border-radius:var(--r);background:var(--acc);display:grid;place-items:center;color:#fff;margin-bottom:12px;flex:none}
 .ric{width:36px;height:36px;border-radius:var(--r);display:grid;place-items:center;color:var(--ink-4);position:relative;background:transparent;border:none;flex:none}
 .ric:hover{background:var(--surf-3);color:var(--ink-2)}
@@ -3889,13 +3889,13 @@ const CSS = `
 .ric:hover .rtip{opacity:1}
 .rspacer{flex:1}
 .rav{width:28px;height:28px;border-radius:50%;background:var(--surf-3);color:var(--ink-2);display:grid;place-items:center;font-size:10.5px;font-weight:600;border:none}
-.main{display:flex;flex-direction:column;min-width:0}
+.main{display:flex;flex-direction:column;min-width:0;overflow-x:hidden}
 
 /* ================= context bar ================= */
-.topbar{display:flex;align-items:center;gap:9px;padding:9px 16px;background:var(--surf);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.topbar{display:flex;align-items:center;gap:9px;padding:9px 16px;background:var(--surf);border-bottom:1px solid var(--line);flex-wrap:wrap;min-width:0}
 .brand{display:flex;align-items:center;gap:10px}
 .logo{width:32px;height:32px;border-radius:var(--r);background:var(--acc);color:#fff;display:grid;place-items:center;flex:none}
-.title{font-size:14.5px;font-weight:600;letter-spacing:-.2px}
+.title{font-size:14.5px;font-weight:600;letter-spacing:-.2px;white-space:nowrap;flex:none}
 .sub{font-size:11px;color:var(--ink-4)}
 .controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .ctl{display:flex;flex-direction:column;gap:3px;font-size:10px;color:var(--ink-4);font-weight:500}
@@ -3955,7 +3955,7 @@ const CSS = `
 .rcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));gap:10px;padding:10px 12px 12px}
 .rcard{padding:13px 15px}
 .rl{font-size:11px;color:var(--ink-3);margin-bottom:6px;font-weight:500}
-.rv{font-size:21px;font-weight:600;color:var(--ink);letter-spacing:-.5px;font-family:var(--fm)}
+.rv{font-size:21px;font-weight:600;color:var(--ink);letter-spacing:-.5px;font-variant-numeric:tabular-nums}
 .rv.sm{font-size:14px}
 .report{padding:2px 0}
 
@@ -3971,17 +3971,17 @@ const CSS = `
 .stick{position:sticky;left:0;background:var(--surf);z-index:2}
 .grid tbody tr:nth-child(even) td.stick{background:var(--surf-2)}
 .grid tbody tr:hover td.stick{background:var(--acc-bg)}
-.code{left:0;min-width:76px;max-width:76px;font-family:var(--fm);font-size:10.5px;color:var(--ink-4);border-right:1px solid var(--line-3)}
+.code{left:0;min-width:76px;max-width:76px;font-size:11px;color:var(--ink-4);font-variant-numeric:tabular-nums;border-right:1px solid var(--line-3)}
 .desc{left:76px;min-width:226px;max-width:226px;overflow:hidden;text-overflow:ellipsis;border-right:1px solid var(--line-3);font-weight:500}
 .grid thead th.code,.grid thead th.desc{z-index:4}
-.num{text-align:right;font-family:var(--fm);font-size:11.5px}
+.num{text-align:right;font-family:var(--fm);font-variant-numeric:tabular-nums}
 .dim{color:var(--ink-4)}
-.cbp{text-align:center;font-family:var(--fm);font-size:11px;color:var(--ink-2)}
+.cbp{text-align:center;font-family:var(--fm);font-variant-numeric:tabular-nums;color:var(--ink-2)}
 .grp{text-align:center}
 .closing{background:var(--ok-bg) !important;font-weight:600}
 .grid thead th.closing{background:#dff0e7;color:var(--ok)}
 .inp{padding:2px 4px;text-align:center}
-.ncell{width:48px;border:1px solid var(--line-2);border-radius:var(--r-xs);padding:3px;text-align:center;font-size:12px;background:var(--surf);font-family:var(--fm);color:var(--ink)}
+.ncell{width:48px;border:1px solid var(--line-2);border-radius:var(--r-xs);padding:3px;text-align:center;font-size:12px;background:var(--surf);font-variant-numeric:tabular-nums;color:var(--ink)}
 .ncell:hover{border-color:#b9c0cc}
 .ncell:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-ring)}
 .ncell:disabled{background:var(--surf-3);color:var(--ink-4);cursor:not-allowed;border-color:var(--line)}
@@ -4013,7 +4013,7 @@ const CSS = `
 .kv{display:flex;justify-content:space-between;gap:10px;padding:6px 13px;font-size:12px;border-bottom:1px solid #f4f5f8}
 .kv:last-child{border-bottom:none}
 .kv span{color:var(--ink-3)}
-.kv b{font-weight:600;font-family:var(--fm);font-size:11.5px}
+.kv b{font-weight:600;font-variant-numeric:tabular-nums}
 .kv.hi{background:var(--surf-2)}
 .alert{display:flex;gap:9px;padding:9px 13px;border-bottom:1px solid #f4f5f8;font-size:11.5px;line-height:1.45;text-align:left;width:100%;background:none;border-left:none;border-right:none;border-top:none}
 .alert:last-child{border-bottom:none}
@@ -4138,7 +4138,7 @@ const CSS = `
 .mstep div{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:4px}
 .mstep button{width:34px;height:34px;border-radius:var(--r-sm);border:1px solid var(--line-2);background:var(--surf);font-size:17px;color:var(--ink)}
 .mstep button:active{background:var(--surf-3)}
-.mstep b{min-width:26px;font-size:16px;font-family:var(--fm)}
+.mstep b{min-width:26px;font-size:16px;font-variant-numeric:tabular-nums}
 .mtot{text-align:right;font-size:12px;color:var(--ink-3);margin-top:8px}
 .mhint{color:var(--ink-4);font-size:13px;text-align:center;padding:16px;line-height:1.5}
 .mbtn{background:var(--acc);color:#fff;border:none;border-radius:var(--r);padding:15px;font-size:16px;font-weight:600;margin-top:16px}
