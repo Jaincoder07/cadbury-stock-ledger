@@ -691,7 +691,7 @@ function NumCell({ value, onChange, onTriple, accent, disabled }) {
       title={onTriple ? "Type 2c3b for 2 cases 3 boxes · Enter moves down" : undefined}
       onFocus={(e) => e.target.select()}
       onChange={(e) => {
-        const raw = onTriple ? e.target.value.replace(/[^0-9\-cbp\s]/gi, "") : e.target.value.replace(/[^0-9\-]/g, "");
+        const raw = onTriple ? e.target.value.replace(/[^0-9cbp\s-]/gi, "") : e.target.value.replace(/[^0-9-]/g, "");
         setV(raw);
       }}
       onBlur={() => commit(v)}
@@ -1156,9 +1156,6 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
   const [partyForm, setPartyForm] = useState(null);
   const [company, setCompany] = useState(COMPANY_DEFAULT);
   const [palOpen, setPalOpen] = usePalette();
-  const [onlyNeg, setOnlyNeg] = useState(false);   // guardrail filter: only rows closing negative
-  const [shared, setShared] = useState(null);      // {wh, date, snap} when opened from a #report= link
-  const [reportList, setReportList] = useState([]); // saved reports for this warehouse
   const [impact, setImpact] = useState(null);      // stock position after posting {warehouse,date,rows}
   const [impactBusy, setImpactBusy] = useState(false);
   const [coForm, setCoForm] = useState(null);
@@ -2532,6 +2529,10 @@ export default function App() {
   const [opening, setOpening] = useState({});    // code -> {c,b,p} (raw, carried)
   const [query, setQuery] = useState("");
   const [palOpen, setPalOpen] = usePalette();
+  const [onlyNeg, setOnlyNeg] = useState(false);   // guardrail filter: only rows closing negative
+  const [shared, setShared] = useState(null);      // {wh, date, snap} when opened from a #report= link
+  const [reportList, setReportList] = useState([]); // saved reports for this warehouse
+
   const [activeMove, setActiveMove] = useState("in");
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState(null);
