@@ -105,7 +105,9 @@ const skuPricing = (mrp, cfg, ourMargin) => {
   const retail = mrp / m;
   const rd = retail / (1 + ourMargin / 100);
   const cost = rd / (1 + g);
-  const ws = mrp * (1 - normWs(cfg.ws ?? SKU_DEFAULTS.ws) / 100);
+  // Standard wholesale price uses the DIVISOR form (Excel: Standard SP = MRP / (1 + std%)),
+  // which equals the retailer SP. Actual deal discounts on invoices use MRP x (1 - actual%).
+  const ws = mrp / (1 + normWs(cfg.ws ?? SKU_DEFAULTS.ws) / 100);
   const retailNet = retail / (1 + g);        // retail sale value per pc, ex-GST
   const wsNet = ws / (1 + g);                // wholesale sale value per pc, ex-GST
   const profitR = retailNet - cost;          // retail sale profit per pc, ex-GST
@@ -715,7 +717,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
   const costOf = (code, mrp) => skuPricing(mrp, config.perSku[code] || {}, config.ourMargin).cost;
   // standard wholesale discount % defined per product (from the Excel 'Standard Discount %')
   const stdDisc = (code) => normWs(config.perSku[code]?.ws ?? SKU_DEFAULTS.ws);
-  const wsRate = (p) => Math.round(p.mrp * (1 - stdDisc(p.code) / 100) * 100) / 100;
+  const wsRate = (p) => Math.round(p.mrp / (1 + stdDisc(p.code) / 100) * 100) / 100;  // standard SP
   // suggested ACTUAL discount: the % last billed to THIS party for THIS product,
   // else the % last billed to anyone for it, else the standard.
   const suggestDisc = (partyId, code, std) => {
@@ -842,7 +844,10 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
     try {
       await saveSO({ ...so, status: "invoiced" });
       // rebuild each line with fresh WS rate + cost (SO never exposed pricing)
-      const items = (so.items || []).map((it) => ({ ...it, rate: wsRate(prodByCode[it.code] || { mrp: it.mrp, code: it.code }), cost: costOf(it.code, it.mrp) }));
+      const items = (so.items || []).map((it) => {
+        const std = stdDisc(it.code), disc = suggestDisc(so.partyId, it.code, std);
+        return { ...it, std, disc, rate: Math.round(it.mrp * (1 - disc / 100) * 100) / 100, cost: costOf(it.code, it.mrp) };
+      });
       const inv = { kind: "invoice", id: "inv_" + Date.now(), no: nextNo(invoices, "INV"), date: todayStr(), partyId: so.partyId, warehouse: so.warehouse || wh, items, note: `From ${so.no}`, posted: null, soId: so.id };
       const list = invoices.slice(); list.push(inv); await saveInvoices(list);
       setView("invoices");
@@ -853,7 +858,10 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
   // pull an open SO's lines into the invoice being edited, and mark the SO invoiced
   const loadSOIntoInvoice = (soId) => {
     const so = sos.find((s) => s.id === soId); if (!so) return;
-    const items = (so.items || []).map((it) => ({ ...it, rate: wsRate(prodByCode[it.code] || { mrp: it.mrp, code: it.code }), cost: costOf(it.code, it.mrp) }));
+    const items = (so.items || []).map((it) => {
+      const std = stdDisc(it.code), disc = suggestDisc(so.partyId, it.code, std);
+      return { ...it, std, disc, rate: Math.round(it.mrp * (1 - disc / 100) * 100) / 100, cost: costOf(it.code, it.mrp) };
+    });
     setEditing((e) => ({ ...e, items: [...e.items, ...items], soId: soId, note: e.note || `From ${so.no}` }));
     saveSO({ ...so, status: "invoiced" });
   };
