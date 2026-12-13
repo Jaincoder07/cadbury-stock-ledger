@@ -93,13 +93,19 @@ const SKU_DEFAULTS = { margin: 1.12, gst: 5, ws: 15 };  // retailer margin divis
 
 // per-SKU pricing: retail rate, RD (our cost incl GST), cost ex-GST, wholesale rate,
 // and per-piece profit (ex-GST) on retail and wholesale sales
+// Retailer margin may be entered as a divisor (1.12) or as a percentage (12 = 12%).
+// Normalise so both are read correctly — a bare "12" meant MRP/12 before, which made
+// cost ~9x too low. Likewise WS% may arrive as 16 or as 0.16.
+const normMargin = (v) => { const n = Number(v); if (!n || n <= 0) return SKU_DEFAULTS.margin; return n > 1.5 ? 1 + n / 100 : n; };
+const normWs = (v) => { const n = Number(v); if (!n || n <= 0) return 0; return n < 1 ? n * 100 : n; };
+
 const skuPricing = (mrp, cfg, ourMargin) => {
-  const m = cfg.margin || SKU_DEFAULTS.margin;
+  const m = normMargin(cfg.margin ?? SKU_DEFAULTS.margin);
   const g = (cfg.gst ?? SKU_DEFAULTS.gst) / 100;
   const retail = mrp / m;
   const rd = retail / (1 + ourMargin / 100);
   const cost = rd / (1 + g);
-  const ws = mrp * (1 - (cfg.ws ?? SKU_DEFAULTS.ws) / 100);
+  const ws = mrp * (1 - normWs(cfg.ws ?? SKU_DEFAULTS.ws) / 100);
   const retailNet = retail / (1 + g);        // retail sale value per pc, ex-GST
   const wsNet = ws / (1 + g);                // wholesale sale value per pc, ex-GST
   const profitR = retailNet - cost;          // retail sale profit per pc, ex-GST
@@ -329,8 +335,8 @@ function UploadOpeningPanel({ products, wh, onApply, onClose }) {
         open[p.code] = { c: int(caseI), b: int(boxI), p: int(pcsI) };   // raw, exactly as entered
         // per-SKU margins (only stored when the sheet provides a value)
         const cfg = {};
-        if (rmI >= 0 && num(rmI) > 0) cfg.margin = num(rmI);
-        if (wsI >= 0 && num(wsI) > 0) cfg.ws = num(wsI);
+        if (rmI >= 0 && num(rmI) > 0) cfg.margin = normMargin(num(rmI));
+        if (wsI >= 0 && num(wsI) > 0) cfg.ws = normWs(num(wsI));
         if (Object.keys(cfg).length) cfgUpdates[p.code] = cfg;
       }
       if (!Object.keys(open).length) throw new Error("No usable rows found.");
@@ -2075,8 +2081,8 @@ export default function App() {
       const cfg = config.perSku[p.code] || {};
       const pr = skuPricing(p.mrp, cfg, config.ourMargin);
       cf.push([p.code, p.desc, p.mrp, p.pcsOuter > 0 ? +(p.pcsCase / p.pcsOuter).toFixed(2) : "", p.pcsOuter, p.pcsCase,
-        cfg.margin ?? SKU_DEFAULTS.margin, cfg.gst ?? SKU_DEFAULTS.gst, +pr.retail.toFixed(2), +pr.rd.toFixed(2), +pr.cost.toFixed(2),
-        cfg.ws ?? SKU_DEFAULTS.ws, +pr.ws.toFixed(2), +(pr.cost * p.pcsCase).toFixed(2), +pr.profitR.toFixed(2), +pr.profitW.toFixed(2)]);
+        normMargin(cfg.margin ?? SKU_DEFAULTS.margin), cfg.gst ?? SKU_DEFAULTS.gst, +pr.retail.toFixed(2), +pr.rd.toFixed(2), +pr.cost.toFixed(2),
+        normWs(cfg.ws ?? SKU_DEFAULTS.ws), +pr.ws.toFixed(2), +(pr.cost * p.pcsCase).toFixed(2), +pr.profitR.toFixed(2), +pr.profitW.toFixed(2)]);
     });
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(cf), "Configuration");
 
@@ -3078,7 +3084,7 @@ export default function App() {
                           <td className="inp"><NumCell value={editPack.boxes} onChange={(v) => changePack(p.code, "boxes", v)} /></td>
                           <td className="inp"><NumCell value={editPack.pcsOuter} onChange={(v) => changePack(p.code, "pcsOuter", v)} /></td>
                           <td className="num dim">{p.pcsCase}</td>
-                          <td className="inp"><DecCell value={cfg.margin ?? SKU_DEFAULTS.margin} onChange={(v) => setSkuCfg(p.code, "margin", v)} /></td>
+                          <td className="inp"><DecCell value={normMargin(cfg.margin ?? SKU_DEFAULTS.margin)} onChange={(v) => setSkuCfg(p.code, "margin", v)} /></td>
                           <td className="inp"><DecCell value={cfg.gst ?? SKU_DEFAULTS.gst} suffix="%" onChange={(v) => setSkuCfg(p.code, "gst", v)} /></td>
                         </>
                       ) : (
@@ -3087,7 +3093,7 @@ export default function App() {
                           <td className="num">{boxesShow}</td>
                           <td className="num">{p.pcsOuter || "–"}</td>
                           <td className="num">{p.pcsCase || "–"}</td>
-                          <td className="num dim">{(cfg.margin ?? SKU_DEFAULTS.margin).toFixed(2)}</td>
+                          <td className="num dim">{normMargin(cfg.margin ?? SKU_DEFAULTS.margin).toFixed(2)}</td>
                           <td className="num dim">{cfg.gst ?? SKU_DEFAULTS.gst}%</td>
                         </>
                       )}
@@ -3095,8 +3101,8 @@ export default function App() {
                       <td className="num">{pr.rd.toFixed(2)}</td>
                       <td className="num closing">{pr.cost.toFixed(2)}</td>
                       {editing && isAdmin
-                        ? <td className="inp"><DecCell value={cfg.ws ?? SKU_DEFAULTS.ws} suffix="%" onChange={(v) => setSkuCfg(p.code, "ws", v)} /></td>
-                        : <td className="num dim">{cfg.ws ?? SKU_DEFAULTS.ws}%</td>}
+                        ? <td className="inp"><DecCell value={normWs(cfg.ws ?? SKU_DEFAULTS.ws)} suffix="%" onChange={(v) => setSkuCfg(p.code, "ws", v)} /></td>
+                        : <td className="num dim">{normWs(cfg.ws ?? SKU_DEFAULTS.ws)}%</td>}
                       <td className="num">{pr.ws.toFixed(2)}</td>
                       <td className="num dim">{(pr.cost * p.pcsCase).toFixed(2)}</td>
                       <td className={"num closing " + (pr.profitR < 0 ? "negtxt" : "oktxt")}>{pr.profitR.toFixed(2)}</td>
