@@ -2452,6 +2452,24 @@ export default function App() {
     return { openVal, closeVal, openCost, closeCost, mvTot };
   }, [products, openPcs, moves, closingPcs, config]);
 
+  // ---- "needs attention" feed for the stock-report rail ----
+  const attention = useMemo(() => {
+    const out = [];
+    (products || []).forEach((pr) => {
+      const cl = closingPcs(pr.code);
+      const mv = moves[pr.code] || {};
+      const sold = ["out", "whole", "retail"].reduce((a, k) => {
+        const c = mv[k]; return a + (c ? toPcs(c.c, c.b, c.p, pr.pcsCase, pr.pcsOuter) : 0);
+      }, 0);
+      const ct = counts[pr.code];
+      const phys = ct ? toPcs(ct.c, ct.b, ct.p, pr.pcsCase, pr.pcsOuter) : null;
+      if (cl < 0) out.push({ kind: "bad", code: pr.code, title: pr.desc, body: `Closes at ${cl} pcs — check opening or the quantity billed` });
+      else if (sold > 0 && cl < sold) out.push({ kind: "warn", code: pr.code, title: pr.desc, body: `${cl} pcs left · under one day's cover at today's rate` });
+      if (phys !== null && phys - cl !== 0) out.push({ kind: "warn", code: pr.code, title: pr.desc, body: `Counted ${phys} against ${cl} in system · ${phys - cl > 0 ? "+" : ""}${phys - cl} pcs` });
+    });
+    return out.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "bad" ? -1 : 1));
+  }, [products, closingPcs, moves, counts]);
+
   // ---- stock-take summary ----
   const stTotals = useMemo(() => {
     let counted = 0, matched = 0, short = 0, excess = 0, shortPcs = 0, excessPcs = 0, diffVal = 0;
@@ -3699,14 +3717,7 @@ export default function App() {
               show all
             </label>
           </div>
-          <div className="rcards">
-            <div className="rcard"><div className="rl">Opening Value (Cost ex-GST)</div><div className="rv">{inr(totals.openCost)}</div></div>
-            <div className="rcard"><div className="rl">Closing Value (Cost ex-GST)</div><div className="rv">{inr(totals.closeCost)}</div></div>
-            <div className="rcard"><div className="rl">Stock In (pcs)</div><div className="rv" style={{ color: "#1b7f4d" }}>{totals.mvTot.in}</div></div>
-            <div className="rcard"><div className="rl">Stock Out (pcs)</div><div className="rv" style={{ color: "#b3261e" }}>{totals.mvTot.out}</div></div>
-            <div className="rcard"><div className="rl">Warehouse</div><div className="rv sm">{wh}</div></div>
-            <div className="rcard"><div className="rl">As on</div><div className="rv sm">{fmtDate(date)}</div></div>
-          </div>
+          <div className="split">
           <div className="gridwrap" style={openMrpCol ? { minHeight: 460 } : undefined}>
             {openMrpCol && <div className="hfback" onClick={() => setOpenMrpCol(null)} />}
             <table className="grid">
@@ -3790,6 +3801,45 @@ export default function App() {
                 })()}
               </tfoot>
             </table>
+          </div>
+
+          <div className="siderail">
+            <div className="panel">
+              <div className="panelhead">Day summary</div>
+              <div className="kv"><span>Opening value</span><b>{inr(totals.openCost)}</b></div>
+              <div className="kv"><span>Stock in</span><b className="oktxt">{totals.mvTot.in ? "+" + totals.mvTot.in + " pcs" : "—"}</b></div>
+              <div className="kv"><span>Retail out</span><b>{totals.mvTot.out ? "−" + totals.mvTot.out + " pcs" : "—"}</b></div>
+              <div className="kv"><span>Wholesale out</span><b>{totals.mvTot.whole ? "−" + totals.mvTot.whole + " pcs" : "—"}</b></div>
+              <div className="kv"><span>Retail extra</span><b>{totals.mvTot.retail ? "−" + totals.mvTot.retail + " pcs" : "—"}</b></div>
+              <div className="kv"><span>Edit / cancel</span><b>{totals.mvTot.edit ? "+" + totals.mvTot.edit + " pcs" : "—"}</b></div>
+              <div className="kv hi"><span>Closing value</span><b>{inr(totals.closeCost)}</b></div>
+              <div className="kv"><span>Movement</span><b className={totals.closeCost - totals.openCost < 0 ? "negtxt" : "oktxt"}>
+                {(totals.closeCost - totals.openCost >= 0 ? "+" : "−") + inr(Math.abs(totals.closeCost - totals.openCost)).replace("₹", "₹")}
+              </b></div>
+            </div>
+
+            <div className="panel">
+              <div className="panelhead">Needs attention {attention.length > 0 && <span className="tag">{attention.length}</span>}</div>
+              {attention.length === 0
+                ? <div className="emptyrail">Nothing flagged. No negative closings, no short cover and no count differences for {fmtDate(date)}.</div>
+                : attention.slice(0, 12).map((a, i) => (
+                    <button key={i} className="alert" type="button" onClick={() => setQuery(a.code)} title="Filter the table to this product">
+                      <span className="ab" style={{ background: a.kind === "bad" ? "#b3261e" : "#e0a21a" }} />
+                      <span><b>{a.title}</b><span className="as" style={{ display: "block" }}>{a.body}</span></span>
+                    </button>
+                  ))}
+              {attention.length > 12 && <div className="emptyrail">+ {attention.length - 12} more</div>}
+            </div>
+
+            <div className="panel">
+              <div className="panelhead">This day</div>
+              <div className="kv"><span>Warehouse</span><b style={{ fontFamily: "var(--fs)" }}>{wh}</b></div>
+              <div className="kv"><span>Date</span><b>{fmtDate(date)}</b></div>
+              <div className="kv"><span>Status</span><b className={locked ? "exctxt" : "oktxt"}>{locked ? "Locked" : "Open"}</b></div>
+              <div className="kv"><span>Report</span><b className={reported ? "oktxt" : "dim"}>{reported ? "Generated" : "Pending"}</b></div>
+              <div className="kv"><span>Products</span><b>{(products || []).length}</b></div>
+            </div>
+          </div>
           </div>
         </div>
       )}
@@ -3927,6 +3977,7 @@ const CSS = `
 .num{text-align:right;font-family:var(--fm);font-size:11.5px}
 .dim{color:var(--ink-4)}
 .cbp{text-align:center;font-family:var(--fm);font-size:11px;color:var(--ink-2)}
+.grp{text-align:center}
 .closing{background:var(--ok-bg) !important;font-weight:600}
 .grid thead th.closing{background:#dff0e7;color:var(--ok)}
 .inp{padding:2px 4px;text-align:center}
