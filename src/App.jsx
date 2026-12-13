@@ -1643,6 +1643,8 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
     doc.save(`Ledger_${partyName(ledgerParty).replace(/[^\w]+/g, "_")}.pdf`);
   };
 
+  const TABS = [["invoices", "Invoices"], ["so", "Sales Orders"], ["payments", "Payments"], ["credit", "Credit / Returns"], ["ledger", "Party Ledger"], ["parties", "Parties"], ...(isAdmin ? [["settings", "Firm / GST Setup"]] : [])];
+
   const paletteGroups = [
     { name: "Go to", items: TABS.map(([k, label]) => ({ label, icon: "arrow", run: () => { setEditing(null); setView(k); } }))
       .concat([{ label: "Stock ledger", icon: "box", run: onSwitchModule }]) },
@@ -1669,7 +1671,6 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
     ...(isAdmin ? [{ key: "set", icon: "settings", label: "Firm / GST setup", on: view === "settings", onClick: () => { setEditing(null); setView("settings"); } }] : []),
   ];
 
-  const TABS = [["invoices", "Invoices"], ["so", "Sales Orders"], ["payments", "Payments"], ["credit", "Credit / Returns"], ["ledger", "Party Ledger"], ["parties", "Parties"], ...(isAdmin ? [["settings", "Firm / GST Setup"]] : [])];
 
   // ---- shared line-item editor (invoice / so / return) ----
   // showPricing=false for Sales Orders → hides Cost/Rate/Margin/Amount from sales reps.
@@ -4169,7 +4170,7 @@ export default function App() {
       )}
 
       {/* ===== users (admin) ===== */}
-      {tab === "users" && isAdmin && (
+      {!shared && tab === "users" && isAdmin && (
         <UsersPanel usersMap={usersMap} saveUsers={saveUsers} warehouses={warehouses} myEmail={myEmail} />
       )}
 

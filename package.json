@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "lint": "eslint src"
+    "lint": "eslint src",
+    "check:tdz": "node scripts/check-tdz.mjs",
+    "verify": "npm run lint && npm run check:tdz && npm run build"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.107.0",
