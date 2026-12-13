@@ -776,7 +776,7 @@ function Ic({ n, s = 16, style }) {
 function Rail({ items, onSignOut, email }) {
   return (
     <div className="rail">
-      <div className="rmk" aria-label="Anchor"><Ic n="anchor" s={17} /></div>
+      <div className="raillogo" aria-label="Anchor"><Ic n="anchor" s={17} /></div>
       {items.map((it) => (
         <button key={it.key} className={"ric" + (it.on ? " on" : "")} onClick={it.onClick} aria-label={it.label} type="button">
           <Ic n={it.icon} s={17} />
@@ -3857,6 +3857,7 @@ const CSS = `
   --ink:#15181d; --ink-2:#4b5563; --ink-3:#737c8c; --ink-4:#9aa2b1;
   --bg:#f6f7f9; --surf:#fff; --surf-2:#fbfbfd; --surf-3:#f1f3f7;
   --line:#e6e9ee; --line-2:#dfe3ea; --line-3:#eef0f3;
+  --head:#eef0f4; --head-line:#dce0e8; --head-ink:#5b6472;
   --ok:#157a4e; --ok-bg:#e9f7ef; --ok-line:#c9e9d8;
   --warn:#946108; --warn-bg:#fdf6e8; --warn-line:#f0e0b8;
   --bad:#b3261e; --bad-bg:#fdeeea; --bad-line:#f4cdc6;
@@ -3880,7 +3881,7 @@ const CSS = `
 /* ================= shell: icon rail + main ================= */
 .shell{display:grid;grid-template-columns:var(--rail-w) minmax(0,1fr);min-height:100vh}
 .rail{background:var(--surf);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding:11px 0;gap:3px;position:sticky;top:0;align-self:start;height:100vh;z-index:40}
-.rmk{width:32px;height:32px;border-radius:var(--r);background:var(--acc);display:grid;place-items:center;color:#fff;margin-bottom:12px;flex:none}
+.raillogo{width:32px;height:32px;border-radius:var(--r);background:var(--acc);display:grid;place-items:center;color:#fff;margin-bottom:12px;flex:none}
 .ric{width:36px;height:36px;border-radius:var(--r);display:grid;place-items:center;color:var(--ink-4);position:relative;background:transparent;border:none;flex:none}
 .ric:hover{background:var(--surf-3);color:var(--ink-2)}
 .ric.on{background:var(--acc-bg);color:var(--acc)}
@@ -3944,7 +3945,7 @@ const CSS = `
 
 /* ================= panels ================= */
 .panel,.gridwrap,.addpanel,.rcard,.ecard{background:var(--surf);border:1px solid var(--line);border-radius:var(--r)}
-.panelhead{display:flex;align-items:center;gap:8px;padding:8px 13px;border-bottom:1px solid var(--line-3);font-size:12.5px;font-weight:600}
+.panelhead{display:flex;align-items:center;gap:8px;padding:9px 13px;border-bottom:1px solid var(--head-line);background:var(--head);font-size:12.5px;font-weight:600;color:var(--ink)}
 .panel{padding:0;overflow:hidden}
 .panel.pad{padding:13px 15px}
 .ptitle{font-size:12.5px;color:var(--ink);font-weight:600;margin-bottom:9px}
@@ -3962,7 +3963,7 @@ const CSS = `
 /* ================= data grid ================= */
 .gridwrap{overflow:auto;margin:0 12px;max-height:calc(100vh - 250px)}
 .grid{border-collapse:separate;border-spacing:0;width:100%;font-size:12px}
-.grid thead th{position:sticky;top:0;z-index:3;background:var(--surf-2);border-bottom:1px solid var(--line-3);padding:7px 10px;text-align:center;font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:var(--ink-4);font-weight:600;white-space:nowrap}
+.grid thead th{position:sticky;top:0;z-index:3;background:var(--head);border-bottom:1px solid var(--head-line);box-shadow:inset 0 -1px 0 var(--head-line);padding:8px 10px;text-align:center;font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:var(--head-ink);font-weight:600;white-space:nowrap}
 .grid thead th span{font-weight:400;font-size:9.5px;text-transform:none;letter-spacing:0}
 .grid td{padding:5px 10px;border-bottom:1px solid #f4f5f8;white-space:nowrap}
 .grid tbody tr:nth-child(even) td{background:var(--surf-2)}
@@ -3979,7 +3980,7 @@ const CSS = `
 .cbp{text-align:center;font-family:var(--fm);font-variant-numeric:tabular-nums;color:var(--ink-2)}
 .grp{text-align:center}
 .closing{background:var(--ok-bg) !important;font-weight:600}
-.grid thead th.closing{background:#dff0e7;color:var(--ok)}
+.grid thead th.closing{background:#dcefe4;color:var(--ok)}
 .inp{padding:2px 4px;text-align:center}
 .ncell{width:48px;border:1px solid var(--line-2);border-radius:var(--r-xs);padding:3px;text-align:center;font-size:12px;background:var(--surf);font-variant-numeric:tabular-nums;color:var(--ink)}
 .ncell:hover{border-color:#b9c0cc}
@@ -4092,7 +4093,7 @@ const CSS = `
 .invhead{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:1px solid var(--line-2);padding-bottom:13px}
 .invtable{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}
 .invtable th,.invtable td{border:1px solid var(--line);padding:6px 9px;text-align:right}
-.invtable thead th{background:var(--surf-2);color:var(--ink-3);font-weight:600;font-size:11px}
+.invtable thead th{background:var(--head);color:var(--head-ink);font-weight:600;font-size:11px}
 .invtable tfoot td{background:var(--surf-2);font-weight:600}
 .modcard{background:var(--surf);border:1px solid var(--line-2);border-radius:var(--r-lg);padding:26px 22px;width:240px;text-align:center;box-shadow:var(--sh-xs);transition:border-color var(--t),box-shadow var(--t),transform var(--t)}
 .modcard:hover{border-color:var(--acc);box-shadow:var(--sh);transform:translateY(-2px)}
