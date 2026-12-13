@@ -1273,7 +1273,14 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
                 <button className="save" onClick={() => postInvoice(editing)} disabled={busy || !editing.partyId || editing.items.length === 0}>{busy ? "…" : editing.posted ? "Re-post" : "Post to stock (WS out)"}</button>
               </>}
               {!ro && editing.kind === "so" && <>
-                <button className="ghost2" onClick={() => saveSO(editing).then(() => alert("Saved."))} disabled={busy}>Save</button>
+                <button className="ghost2" disabled={busy} onClick={async () => {
+                  if (!editing.partyId) { alert("Select a party first."); return; }
+                  if (!editing.items.length) { alert("Add at least one item."); return; }
+                  setBusy(true);
+                  try { await saveSO(editing); setEditing(null); setView("so"); }
+                  catch (e) { setDbErr("Save failed: " + (e.message || e)); }
+                  setBusy(false);
+                }}>{busy ? "Saving…" : "Save"}</button>
                 <button className="save" onClick={() => soToInvoice(editing)} disabled={busy || !editing.partyId || editing.items.length === 0}>→ Create Invoice</button>
               </>}
               {!ro && editing.kind === "return" && <>
