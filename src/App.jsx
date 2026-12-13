@@ -827,6 +827,17 @@ function Ic({ n, s = 16, style }) {
   );
 }
 
+// a movement colour -> the two zebra tints used behind its input columns
+const zoneTints = (hex) => {
+  const h = hex.replace("#", "");
+  const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+  return {
+    "--movetint": `rgba(${r},${g},${b},0.055)`,
+    "--movetint2": `rgba(${r},${g},${b},0.095)`,
+    "--movehead": hex,
+  };
+};
+
 // ---------- toasts: a tiny store any handler can call, no prop drilling ----------
 const Toaster = (() => {
   let items = [], seq = 0;
@@ -4185,23 +4196,32 @@ export default function App() {
           <EntryCards rows={rows} move={activeMv} moves={moves} openCBP={openCBP} closingCBP={closingCBP}
             closingPcs={closingPcs} openPcs={openPcs} setCell={setCell} setCellTriple={setCellTriple} canEdit={canEdit} />
 
-          <div className="gridwrap entrytable" style={openMrpCol ? { minHeight: 460 } : undefined}>
+          <div className="gridwrap entrytable" style={{ ...zoneTints(activeMv.color), ...(openMrpCol ? { minHeight: 460 } : {}) }}>
             {openMrpCol && <div className="hfback" onClick={() => setOpenMrpCol(null)} />}
             <table className="grid">
               <thead>
-                <tr>
+                <tr className="grouphead">
+                  <th className="stick code zblank" />
+                  <th className="stick desc zblank" />
+                  <th className="zblank" />
+                  <th className="zopen zedge" colSpan={2}>Opening</th>
+                  <th className="zmove zedge" colSpan={4}>{activeMv.label}</th>
+                  <th className="zclose zedge" colSpan={2}>Closing</th>
+                  <th className="zblank" />
+                </tr>
+                <tr className="subhead">
                   <th className="stick code">Code</th>
                   <th className="stick desc">Product</th>
                   <MrpFilterTh />
-                  <th className="grp">Opening<br /><span>C · B · P</span></th>
-                  <th className="num">Open<br /><span>Pcs</span></th>
-                  <th className="grp" style={{ color: activeMv.color }}>{activeMv.label}<br /><span>Case</span></th>
-                  <th className="grp" style={{ color: activeMv.color }}><br /><span>Box</span></th>
-                  <th className="grp" style={{ color: activeMv.color }}><br /><span>Pcs</span></th>
-                  <th className="num" style={{ color: activeMv.color }}>Total<br /><span>Pcs</span></th>
-                  <th className="grp closing">Closing<br /><span>C · B · P</span></th>
-                  <th className="num closing">Close<br /><span>Pcs</span></th>
-                  <th className="num">Value</th>
+                  <th className="grp zopen zedge"><span>C · B · P</span></th>
+                  <th className="num zopen"><span>Pcs</span></th>
+                  <th className="grp zmove zedge"><span>Case</span></th>
+                  <th className="grp zmove"><span>Box</span></th>
+                  <th className="grp zmove"><span>Pcs</span></th>
+                  <th className="num zmove"><span>Total</span></th>
+                  <th className="grp zclose zedge"><span>C · B · P</span></th>
+                  <th className="num zclose"><span>Pcs</span></th>
+                  <th className="num"><span>Value</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -4217,14 +4237,14 @@ export default function App() {
                       <td className="stick code mono">{p.code}</td>
                       <td className="stick desc">{p.desc}</td>
                       <td className="num dim">{p.mrp}</td>
-                      <td className="cbp">{od.c}·{od.b}·{od.p}</td>
-                      <td className="num dim">{o}</td>
-                      <td className="inp"><NumCell value={cell.c} accent={activeMv.color} disabled={!canEdit} onChange={(v) => setCell(p.code, activeMove, "c", v)} onTriple={(t) => setCellTriple(p.code, activeMove, t)} /></td>
-                      <td className="inp"><NumCell value={cell.b} accent={activeMv.color} disabled={!canEdit} onChange={(v) => setCell(p.code, activeMove, "b", v)} /></td>
-                      <td className="inp"><NumCell value={cell.p} accent={activeMv.color} disabled={!canEdit} onChange={(v) => setCell(p.code, activeMove, "p", v)} /></td>
-                      <td className="num" style={{ color: activeMv.color, fontWeight: 600 }}>{toPcs(cell.c, cell.b, cell.p, p.pcsCase, p.pcsOuter) || ""}</td>
-                      <td className={"cbp closing" + (neg ? " negtxt" : "")}>{cd.c}·{cd.b}·{cd.p}</td>
-                      <td className={"num closing" + (neg ? " negtxt" : "")}>{cl}</td>
+                      <td className="cbp zopen zedge">{od.c}·{od.b}·{od.p}</td>
+                      <td className="num dim zopen">{o}</td>
+                      <td className="inp zmove zedge"><NumCell value={cell.c} accent={activeMv.color} disabled={!canEdit} onChange={(v) => setCell(p.code, activeMove, "c", v)} onTriple={(t) => setCellTriple(p.code, activeMove, t)} /></td>
+                      <td className="inp zmove"><NumCell value={cell.b} accent={activeMv.color} disabled={!canEdit} onChange={(v) => setCell(p.code, activeMove, "b", v)} /></td>
+                      <td className="inp zmove"><NumCell value={cell.p} accent={activeMv.color} disabled={!canEdit} onChange={(v) => setCell(p.code, activeMove, "p", v)} /></td>
+                      <td className="num zmove" style={{ color: activeMv.color, fontWeight: 600 }}>{toPcs(cell.c, cell.b, cell.p, p.pcsCase, p.pcsOuter) || ""}</td>
+                      <td className={"cbp zclose zedge" + (neg ? " negtxt" : "")}>{cd.c}·{cd.b}·{cd.p}</td>
+                      <td className={"num zclose" + (neg ? " negtxt" : "")}>{cl}</td>
                       <td className="num">{inr(cl * p.mrp)}</td>
                     </tr>
                   );
@@ -4269,23 +4289,32 @@ export default function App() {
             (closing includes all of today's In/Out/Wholesale/Retail/Edit). Untouched rows are treated as <b>not counted</b> — use ⟲ to un-count a row.
           </div>
 
-          <div className="gridwrap" style={openMrpCol ? { minHeight: 460 } : undefined}>
+          <div className="gridwrap" style={{ ...zoneTints("#0a6e7a"), ...(openMrpCol ? { minHeight: 460 } : {}) }}>
             {openMrpCol && <div className="hfback" onClick={() => setOpenMrpCol(null)} />}
             <table className="grid">
               <thead>
-                <tr>
+                <tr className="grouphead">
+                  <th className="stick code zblank" />
+                  <th className="stick desc zblank" />
+                  <th className="zblank" />
+                  <th className="zclose zedge" colSpan={2}>System closing</th>
+                  <th className="zmove zedge" colSpan={4}>Physical count</th>
+                  <th className="zdiff zedge" colSpan={3}>Difference</th>
+                  <th className="zblank" />
+                </tr>
+                <tr className="subhead">
                   <th className="stick code">Code</th>
                   <th className="stick desc">Product</th>
                   <MrpFilterTh />
-                  <th className="grp closing">System Closing<br /><span>C · B · P</span></th>
-                  <th className="num closing">Pcs</th>
-                  <th className="grp" style={{ color: "#0a6e7a" }}>Physical<br /><span>Case</span></th>
-                  <th className="grp" style={{ color: "#0a6e7a" }}><br /><span>Box</span></th>
-                  <th className="grp" style={{ color: "#0a6e7a" }}><br /><span>Pcs</span></th>
-                  <th className="num">Physical Pcs</th>
-                  <th className="num">Diff Pcs</th>
-                  <th className="grp">Diff<br /><span>C · B · P</span></th>
-                  <th className="num">Diff ₹</th>
+                  <th className="grp zclose zedge"><span>C · B · P</span></th>
+                  <th className="num zclose"><span>Pcs</span></th>
+                  <th className="grp zmove zedge"><span>Case</span></th>
+                  <th className="grp zmove"><span>Box</span></th>
+                  <th className="grp zmove"><span>Pcs</span></th>
+                  <th className="num zmove"><span>Total Pcs</span></th>
+                  <th className="num zdiff zedge"><span>Pcs</span></th>
+                  <th className="grp zdiff"><span>C · B · P</span></th>
+                  <th className="num zdiff"><span>Value</span></th>
                   <th className="rmkhead">Remarks</th>
                   <th></th>
                 </tr>
@@ -4306,17 +4335,17 @@ export default function App() {
                       <td className="stick code mono">{p.code}</td>
                       <td className="stick desc">{p.desc}</td>
                       <td className="num dim">{p.mrp}</td>
-                      <td className="cbp closing">{cd.c}·{cd.b}·{cd.p}</td>
-                      <td className="num closing">{cl}</td>
-                      <td className="inp"><NumCell value={ct ? ct.c : 0} accent="#0a6e7a" disabled={!canEdit} onChange={(v) => setCount(p.code, "c", v)} onTriple={(t) => setCountTriple(p.code, t)} /></td>
-                      <td className="inp"><NumCell value={ct ? ct.b : 0} accent="#0a6e7a" disabled={!canEdit} onChange={(v) => setCount(p.code, "b", v)} /></td>
-                      <td className="inp"><NumCell value={ct ? ct.p : 0} accent="#0a6e7a" disabled={!canEdit} onChange={(v) => setCount(p.code, "p", v)} /></td>
-                      <td className="num">{ct ? phys : "–"}</td>
-                      <td className={"num " + (d === null ? "dim" : d < 0 ? "negtxt" : d > 0 ? "exctxt" : "oktxt")}>
+                      <td className="cbp zclose zedge">{cd.c}·{cd.b}·{cd.p}</td>
+                      <td className="num zclose">{cl}</td>
+                      <td className="inp zmove zedge"><NumCell value={ct ? ct.c : 0} accent="#0a6e7a" disabled={!canEdit} onChange={(v) => setCount(p.code, "c", v)} onTriple={(t) => setCountTriple(p.code, t)} /></td>
+                      <td className="inp zmove"><NumCell value={ct ? ct.b : 0} accent="#0a6e7a" disabled={!canEdit} onChange={(v) => setCount(p.code, "b", v)} /></td>
+                      <td className="inp zmove"><NumCell value={ct ? ct.p : 0} accent="#0a6e7a" disabled={!canEdit} onChange={(v) => setCount(p.code, "p", v)} /></td>
+                      <td className="num zmove" style={{ fontWeight: ct ? 600 : 400 }}>{ct ? phys : "–"}</td>
+                      <td className={"num zdiff zedge " + (d === null ? "dim" : d < 0 ? "negtxt" : d > 0 ? "exctxt" : "oktxt")}>
                         {d === null ? "not counted" : d === 0 ? "✓ 0" : (d > 0 ? "+" : "") + d}
                       </td>
-                      <td className="cbp">{ct && d !== 0 ? `${dd.c}·${dd.b}·${dd.p}` : ""}</td>
-                      <td className={"num " + (d ? (d < 0 ? "negtxt" : "exctxt") : "dim")}>{ct && d !== 0 ? inr(d * p.mrp) : ""}</td>
+                      <td className="cbp zdiff">{ct && d !== 0 ? `${dd.c}·${dd.b}·${dd.p}` : ""}</td>
+                      <td className={"num zdiff " + (d ? (d < 0 ? "negtxt" : "exctxt") : "dim")}>{ct && d !== 0 ? inr(d * p.mrp) : ""}</td>
                       <td className="rmkcell">
                         <textarea className="rmk" rows={1} value={remarks[p.code] || ""} disabled={!canEdit}
                           placeholder={canEdit ? "reason…" : ""}
@@ -4516,22 +4545,32 @@ export default function App() {
             <div className="rcard"><div className="rl">Warehouse</div><div className="rv sm">{wh}</div></div>
             <div className="rcard"><div className="rl">As on</div><div className="rv sm">{fmtDate(date)}</div></div>
           </div>
-          <div className="gridwrap" style={openMrpCol ? { minHeight: 460 } : undefined}>
+          <div className="gridwrap" style={{ ...zoneTints("#5b6472"), ...(openMrpCol ? { minHeight: 460 } : {}) }}>
             {openMrpCol && <div className="hfback" onClick={() => setOpenMrpCol(null)} />}
             <table className="grid">
               <thead>
-                <tr>
+                <tr className="grouphead">
+                  <th className="stick code zblank" />
+                  <th className="stick desc zblank" />
+                  <th className="zblank" />
+                  <th className="zopen zedge" colSpan={2}>Opening</th>
+                  <th className="zmove zedge" colSpan={MOVES.length}>Movement</th>
+                  <th className="zclose zedge" colSpan={2}>Closing</th>
+                  <th className="zdiff zedge" colSpan={2}>Stock take</th>
+                  <th className="zblank" />
+                </tr>
+                <tr className="subhead">
                   <th className="stick code">Code</th>
                   <th className="stick desc">Product</th>
                   <MrpFilterTh />
-                  <th className="grp">Opening<br /><span>C · B · P</span></th>
-                  <th className="num">Open<br /><span>Pcs</span></th>
-                  {MOVES.map((m) => <th key={m.key} className="num" style={{ color: m.color }}>{m.label}</th>)}
-                  <th className="grp closing">Closing</th>
-                  <th className="num closing">Close<br /><span>Pcs</span></th>
-                  <th className="num" style={{ color: "#0a6e7a" }}>Physical<br /><span>Pcs</span></th>
-                  <th className="num">Diff<br /><span>Pcs</span></th>
-                  <th className="num">Stock Value<br /><span>Cost ex-GST</span></th>
+                  <th className="grp zopen zedge"><span>C · B · P</span></th>
+                  <th className="num zopen"><span>Pcs</span></th>
+                  {MOVES.map((m, i) => <th key={m.key} className={"num zmove" + (i === 0 ? " zedge" : "")} style={{ color: m.color }}>{m.label}</th>)}
+                  <th className="grp zclose zedge"><span>C · B · P</span></th>
+                  <th className="num zclose"><span>Pcs</span></th>
+                  <th className="num zdiff zedge" style={{ color: "#0a6e7a" }}><span>Physical</span></th>
+                  <th className="num zdiff"><span>Diff</span></th>
+                  <th className="num"><span>Value · cost ex-GST</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -4550,17 +4589,17 @@ export default function App() {
                       <td className="stick code mono">{p.code}</td>
                       <td className="stick desc">{p.desc}</td>
                       <td className="num dim">{p.mrp}</td>
-                      <td className="cbp">{od.c}·{od.b}·{od.p}</td>
-                      <td className="num dim">{o}</td>
-                      {MOVES.map((m) => {
+                      <td className="cbp zopen zedge">{od.c}·{od.b}·{od.p}</td>
+                      <td className="num dim zopen">{o}</td>
+                      {MOVES.map((m, i) => {
                         const c = mv[m.key];
                         const t = c ? toPcs(c.c, c.b, c.p, p.pcsCase, p.pcsOuter) : 0;
-                        return <td key={m.key} className="num dim">{t || ""}</td>;
+                        return <td key={m.key} className={"num zmove" + (i === 0 ? " zedge" : "")} style={t ? { color: m.color, fontWeight: 600 } : undefined}>{t || ""}</td>;
                       })}
-                      <td className={"cbp closing" + (cl < 0 ? " negtxt" : "")}>{cd.c}·{cd.b}·{cd.p}</td>
-                      <td className={"num closing" + (cl < 0 ? " negtxt" : "")}>{cl}</td>
-                      <td className="num" style={{ color: "#0a6e7a" }}>{ct ? phys : "–"}</td>
-                      <td className={"num " + (d === null ? "dim" : d < 0 ? "negtxt" : d > 0 ? "exctxt" : "oktxt")}>
+                      <td className={"cbp zclose zedge" + (cl < 0 ? " negtxt" : "")}>{cd.c}·{cd.b}·{cd.p}</td>
+                      <td className={"num zclose" + (cl < 0 ? " negtxt" : "")}>{cl}</td>
+                      <td className="num zdiff zedge" style={{ color: "#0a6e7a" }}>{ct ? phys : "–"}</td>
+                      <td className={"num zdiff " + (d === null ? "dim" : d < 0 ? "negtxt" : d > 0 ? "exctxt" : "oktxt")}>
                         {d === null ? "" : d === 0 ? "✓" : (d > 0 ? "+" : "") + d}
                       </td>
                       <td className="num">{inr(cl * cost)}</td>
@@ -4766,6 +4805,31 @@ const CSS = `
 .unct.edon{background:var(--ok);border-color:var(--ok);color:#fff}
 .unct.del{color:var(--bad);border-color:var(--bad-line)}
 .unct.del:hover{background:var(--bad-bg);border-color:var(--bad)}
+
+/* ---- column-group grading (opening / movement / closing) ---- */
+.grid thead tr.grouphead th{padding:6px 9px 3px;font-size:9.5px;letter-spacing:.7px;text-transform:uppercase;font-weight:600;border-bottom:none;background:var(--head);color:var(--ink-4);text-align:center}
+.grid thead tr.grouphead th.zopen{color:#5b6472;box-shadow:inset 0 2px 0 #b9c0cc}
+.grid thead tr.grouphead th.zmove{color:var(--movehead);box-shadow:inset 0 2px 0 var(--movehead)}
+.grid thead tr.grouphead th.zclose{color:var(--ok);box-shadow:inset 0 2px 0 var(--ok)}
+.grid thead tr.grouphead th.zblank{box-shadow:none}
+.grid thead tr.subhead th{padding-top:3px}
+td.zopen{background:#f7f9fb}
+.grid thead th.zopen{background:#e8edf3}
+.grid tbody tr:nth-child(even) td.zopen{background:#f2f5f9}
+td.zmove{background:var(--movetint)}
+.grid thead th.zmove{background:var(--movetint2)}
+.grid tbody tr:nth-child(even) td.zmove{background:var(--movetint2)}
+td.zclose{background:#e9f6ef;font-weight:600;color:#126544}
+.grid thead th.zclose{background:#dcefe4;color:#126544}
+.grid tbody tr:nth-child(even) td.zclose{background:#e2f2e9}
+td.zdiff{background:#fcfaf5}
+.grid thead th.zdiff{background:#f6f0e2;color:#946108}
+.grid tbody tr:nth-child(even) td.zdiff{background:#f8f5ed}
+.grid thead tr.grouphead th.zdiff{color:#946108;box-shadow:inset 0 2px 0 #e0a21a}
+.zedge{border-left:1px solid var(--line-2)}
+.grid tbody tr:hover td{background:var(--acc-bg)}
+.grid tbody tr:hover td.zclose{background:#f3ebee;color:#8e2630}
+.grid tbody tr.rneg td.zclose,.grid tbody tr.rneg:nth-child(even) td.zclose{background:var(--bad-bg);color:var(--bad)}
 
 /* ================= split layout: table + rail ================= */
 .kv{display:flex;justify-content:space-between;gap:10px;padding:6px 13px;font-size:12px;border-bottom:1px solid #f4f5f8}
