@@ -12,6 +12,7 @@ const VIEW_TITLES = {
   invoices: "Invoices", so: "Sales orders", payments: "Payments", credit: "Credit notes & returns",
   ledger: "Party ledger", parties: "Parties", settings: "Firm / GST setup",
 };
+const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
 const TAB_TITLES = {
   dashboard: "Dashboard", entry: "Daily entry", stocktake: "Stock take", report: "Stock report",
   monthly: "Monthly", pl: "Profit & loss", config: "Configuration", users: "Users",
@@ -764,6 +765,9 @@ const ICONS = {
   settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 9 19.4a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.6 9a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1",
   back: "M19 12H5M11 18l-6-6 6-6",
   check: "M20 6 9 17l-5-5",
+  search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M20 20l-3.6-3.6",
+  arrow: "M5 12h14M13 6l6 6-6 6",
+  calendar: "M3 9h18M7 3v4M17 3v4M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2",
   info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 11v5M12 7.5v.5",
   plus: "M12 5v14M5 12h14",
   file: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M9 15h6",
@@ -850,6 +854,86 @@ function ConfirmHost() {
   );
 }
 
+// ---------- command palette (Cmd/Ctrl+K) ----------
+function Palette({ open, onClose, groups }) {
+  const [q, setQ] = useState("");
+  const [sel, setSel] = useState(0);
+  const boxRef = useRef(null);
+  useEffect(() => { if (open) { setQ(""); setSel(0); setTimeout(() => boxRef.current?.focus(), 10); } }, [open]);
+
+  const hits = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    const out = [];
+    groups.forEach((g) => {
+      let list = g.items || [];
+      if (term) list = list.filter((it) => (it.label + " " + (it.sub || "")).toLowerCase().includes(term));
+      else if (g.whenEmpty === false) list = [];
+      list.slice(0, term ? 8 : (g.limit || 6)).forEach((it) => out.push({ ...it, group: g.name }));
+    });
+    return out;
+  }, [q, groups]);
+
+  useEffect(() => { setSel(0); }, [q]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e) => {
+      if (e.key === "Escape") { onClose(); return; }
+      if (e.key === "ArrowDown") { e.preventDefault(); setSel((i) => Math.min(i + 1, hits.length - 1)); }
+      if (e.key === "ArrowUp") { e.preventDefault(); setSel((i) => Math.max(i - 1, 0)); }
+      if (e.key === "Enter") { e.preventDefault(); const h = hits[sel]; if (h) { h.run(); onClose(); } }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, hits, sel, onClose]);
+
+  if (!open) return null;
+  let lastGroup = null;
+  return (
+    <div className="ovl palovl" onClick={onClose}>
+      <div className="palcard" onClick={(e) => e.stopPropagation()}>
+        <div className="palsearch">
+          <Ic n="search" s={16} />
+          <input ref={boxRef} value={q} onChange={(e) => setQ(e.target.value)}
+            placeholder="Jump to a product, party, invoice or screen…" />
+          <span className="palkbd">esc</span>
+        </div>
+        <div className="pallist">
+          {hits.length === 0 && <div className="palempty">Nothing matches “{q}”.</div>}
+          {hits.map((h, i) => {
+            const head = h.group !== lastGroup ? h.group : null;
+            lastGroup = h.group;
+            return (
+              <div key={i}>
+                {head && <div className="palgroup">{head}</div>}
+                <button className={"palitem" + (i === sel ? " on" : "")} onMouseEnter={() => setSel(i)}
+                  onClick={() => { h.run(); onClose(); }}>
+                  <span className="palic"><Ic n={h.icon || "arrow"} s={14} /></span>
+                  <span className="pallabel">{h.label}</span>
+                  {h.sub && <span className="palsub">{h.sub}</span>}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        <div className="palfoot"><b>↑↓</b> move <b>↵</b> open <b>esc</b> close</div>
+      </div>
+    </div>
+  );
+}
+
+// listens for the shortcut anywhere in the app
+function usePalette() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setOpen((v) => !v); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  return [open, setOpen];
+}
+
 // ---------- icon rail: modules + sign-out ----------
 function Rail({ items, onSignOut, email }) {
   return (
@@ -888,6 +972,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
   const [payPending, setPayPending] = useState([]); // pending invoices for the chosen party
   const [partyForm, setPartyForm] = useState(null);
   const [company, setCompany] = useState(COMPANY_DEFAULT);
+  const [palOpen, setPalOpen] = usePalette();
   const [impact, setImpact] = useState(null);      // stock position after posting {warehouse,date,rows}
   const [impactBusy, setImpactBusy] = useState(false);
   const [coForm, setCoForm] = useState(null);
@@ -1332,6 +1417,24 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
     doc.save(`Ledger_${partyName(ledgerParty).replace(/[^\w]+/g, "_")}.pdf`);
   };
 
+  const paletteGroups = [
+    { name: "Go to", items: TABS.map(([k, label]) => ({ label, icon: "arrow", run: () => { setEditing(null); setView(k); } }))
+      .concat([{ label: "Stock ledger", icon: "box", run: onSwitchModule }]) },
+    { name: "Create", items: [
+      { label: "New invoice", icon: "invoice", run: newInvoice },
+      { label: "New sales order", icon: "file", run: newSO },
+      { label: "New credit note", icon: "file", run: newReturn },
+    ] },
+    { name: "Parties", whenEmpty: false, items: parties.map((p) => ({
+      label: p.name, sub: p.gstin || "", icon: "users",
+      run: () => { setEditing(null); setLedgerParty(p.id); setView("ledger"); buildLedger(p.id); },
+    })) },
+    { name: "Invoices", whenEmpty: false, items: invoices.slice().reverse().map((i) => ({
+      label: `${i.no} · ${partyName(i.partyId)}`, sub: inr(docTotal(i)), icon: "invoice",
+      run: () => openDoc("invoice", i),
+    })) },
+  ];
+
   const railItems = [
     { key: "ledger", icon: "box", label: "Stock ledger", onClick: onSwitchModule },
     { key: "inv", icon: "invoice", label: "Invoices", on: view === "invoices" || view === "so", onClick: () => { setEditing(null); setView("invoices"); } },
@@ -1439,6 +1542,8 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
     <div className="wrap">
       <style>{CSS}</style>
       <ToastHost /><ConfirmHost />
+      <ToastHost /><ConfirmHost />
+      <Palette open={palOpen} onClose={() => setPalOpen(false)} groups={paletteGroups} />
       <div className="shell">
       <Rail items={railItems} onSignOut={signOut} email={myEmail} />
       <div className="main">
@@ -1450,6 +1555,9 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
         </div>
         <div className="spacer" />
         <div className="controls">
+          <button className="palhintbtn" onClick={() => setPalOpen(true)} title="Search anything">
+            <Ic n="search" s={14} /> Search<span className="palkbd">{isMac ? "⌘K" : "Ctrl K"}</span>
+          </button>
           <PasswordButton email={myEmail} />
         </div>
       </div>
@@ -2184,6 +2292,7 @@ export default function App() {
   const [moves, setMoves] = useState({});       // code -> {in:{c,b,p}, out:{...}, ...}
   const [opening, setOpening] = useState({});    // code -> {c,b,p} (raw, carried)
   const [query, setQuery] = useState("");
+  const [palOpen, setPalOpen] = usePalette();
   const [activeMove, setActiveMove] = useState("in");
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState(null);
@@ -3088,6 +3197,27 @@ export default function App() {
 
   const activeMv = MOVES.find((m) => m.key === activeMove);
 
+  const paletteGroups = [
+    { name: "Go to", items: [
+      ...Object.entries(TAB_TITLES)
+        .filter(([k]) => (k !== "users" || isAdmin))
+        .map(([k, label]) => ({ label, icon: "arrow", run: () => setTab(k) })),
+      ...(wsAllowed ? [{ label: "Wholesale invoicing", icon: "invoice", run: () => setModuleSel("invoicing") }] : []),
+    ] },
+    { name: "Date", items: [
+      { label: "Today", sub: fmtDate(todayStr()), icon: "calendar", run: () => setDate(todayStr()) },
+      { label: "Previous day", sub: fmtDate(addDays(date, -1)), icon: "calendar", run: () => setDate(addDays(date, -1)) },
+      { label: "Next day", sub: fmtDate(addDays(date, 1)), icon: "calendar", run: () => setDate(addDays(date, 1)) },
+    ] },
+    { name: "Warehouse", whenEmpty: false, items: allowedWh.map((w) => ({
+      label: w, icon: "box", sub: w === wh ? "current" : "", run: () => { setWh(w); try { localStorage.setItem("cad:lastwh", w); } catch { /* ignore */ } },
+    })) },
+    { name: "Products", whenEmpty: false, items: (products || []).map((p) => ({
+      label: p.desc, sub: p.code, icon: "search",
+      run: () => { setQuery(p.code); setTab(tab === "entry" || tab === "stocktake" ? tab : "report"); },
+    })) },
+  ];
+
   const railItems = [
     { key: "ledger", icon: "box", label: "Stock ledger", on: true, onClick: () => setTab("dashboard") },
     ...(wsAllowed ? [{ key: "ws", icon: "invoice", label: "Wholesale invoicing", onClick: () => setModuleSel("invoicing") }] : []),
@@ -3099,6 +3229,7 @@ export default function App() {
     <div className="wrap">
       <style>{CSS}</style>
       <ToastHost /><ConfirmHost />
+      <Palette open={palOpen} onClose={() => setPalOpen(false)} groups={paletteGroups} />
       <div className="shell">
       <Rail items={railItems} onSignOut={signOut} email={myEmail} />
       <div className="main">
@@ -3138,6 +3269,9 @@ export default function App() {
         </div>
         <div className="spacer" />
         <div className="controls">
+          <button className="palhintbtn" onClick={() => setPalOpen(true)} title="Search anything">
+            <Ic n="search" s={14} /> Search<span className="palkbd">{isMac ? "⌘K" : "Ctrl K"}</span>
+          </button>
           <PasswordButton email={myEmail} />
         </div>
       </div>
@@ -4241,6 +4375,29 @@ const CSS = `
 .modname{font-weight:600;color:var(--ink);font-size:15px}
 .modsub{font-size:12px;color:var(--ink-3);margin-top:6px;line-height:1.5}
 .credit{text-align:center;font-size:11px;color:var(--ink-4);padding:16px}
+
+/* ================= command palette ================= */
+.palovl{align-items:flex-start;padding-top:12vh}
+.palcard{background:var(--surf);border-radius:var(--r-lg);width:100%;max-width:560px;box-shadow:var(--sh-lg);overflow:hidden;animation:rise .18s cubic-bezier(.2,.8,.2,1)}
+.palsearch{display:flex;align-items:center;gap:10px;padding:13px 15px;border-bottom:1px solid var(--line);color:var(--ink-4)}
+.palsearch input{flex:1;border:none;outline:none;font-size:14.5px;color:var(--ink);background:transparent}
+.palsearch input::placeholder{color:var(--ink-4)}
+.palkbd{font-size:10.5px;border:1px solid var(--line-2);border-radius:4px;padding:2px 6px;color:var(--ink-4)}
+.pallist{max-height:46vh;overflow:auto;padding:6px}
+.palgroup{font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--ink-4);font-weight:600;padding:9px 10px 4px}
+.palitem{display:flex;align-items:center;gap:10px;width:100%;background:none;border:none;border-radius:var(--r-sm);padding:8px 10px;text-align:left;color:var(--ink);font-size:13px}
+.palitem.on{background:var(--acc-bg);color:var(--acc)}
+.palic{display:inline-flex;color:var(--ink-4);flex:none}
+.palitem.on .palic{color:var(--acc)}
+.pallabel{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.palsub{font-size:11.5px;color:var(--ink-4);flex:none;font-variant-numeric:tabular-nums}
+.palitem.on .palsub{color:var(--acc)}
+.palempty{padding:22px 14px;text-align:center;color:var(--ink-4);font-size:12.5px}
+.palfoot{border-top:1px solid var(--line);padding:7px 14px;font-size:11px;color:var(--ink-4);display:flex;gap:14px}
+.palfoot b{font-weight:600;color:var(--ink-3)}
+.palhintbtn{display:flex;align-items:center;gap:8px;background:var(--surf-2);border:1px solid var(--line-2);border-radius:var(--r-sm);padding:5px 10px;font-size:12px;color:var(--ink-4);min-width:190px}
+.palhintbtn:hover{border-color:#b9c0cc;color:var(--ink-2)}
+.palhintbtn .palkbd{margin-left:auto}
 
 /* ================= toasts & confirm ================= */
 .toasts{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:400;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
