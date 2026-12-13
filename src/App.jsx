@@ -443,16 +443,17 @@ function UsersPanel({ usersMap, saveUsers, warehouses, myEmail }) {
   const addUser = () => {
     const em = newEmail.trim().toLowerCase();
     if (!em || !em.includes("@")) return;
-    if (usersMap[em]) { alert("Already in the list."); return; }
+    if (usersMap[em]) { toastErr("That email is already in the list."); return; }
     saveUsers({ ...usersMap, [em]: { role: "user", warehouses: [] } });
     setNewEmail("");
   };
   const removeUser = (em) => {
     if (em === myEmail) return;
-    if (!window.confirm(`Remove access for ${em}?`)) return;
+    const prevUsers = { ...usersMap };
     const next = { ...usersMap };
     delete next[em];
     saveUsers(next);
+    toastUndo(`Access removed for ${em}`, () => saveUsers(prevUsers));
   };
   return (
     <div className="report">
@@ -570,7 +571,7 @@ function AddProductPanel({ products, onAdd, onClose }) {
   const pcsOuter = parseInt(f.pcsOuter, 10) || 0;
   const pcsCase = boxes * pcsOuter; // auto-calculated
 
-  const submit = () => {
+  const submit = async () => {
     setErr("");
     if (!codeTrim) return setErr("Code is required.");
     if (dupCode) return setErr(`Code "${codeTrim}" already exists — codes must be unique.`);
@@ -579,7 +580,11 @@ function AddProductPanel({ products, onAdd, onClose }) {
     if (!(mrp > 0)) return setErr("MRP must be a number greater than 0.");
     if (boxes <= 0) return setErr("Box/Case must be at least 1.");
     if (pcsOuter <= 0) return setErr("Pcs/Box must be at least 1.");
-    if (dupDesc && !window.confirm(`A product with the same description and MRP already exists (code ${dupDesc.code}). Add anyway?`)) return;
+    if (dupDesc && !(await confirmAsync({
+      title: "Looks like a duplicate",
+      body: `${dupDesc.desc} at MRP ${dupDesc.mrp} already exists as code ${dupDesc.code}. Add this one anyway?`,
+      confirmLabel: "Add anyway",
+    }))) return;
     onAdd({ code: codeTrim, desc: descTrim, mrp, pcsOuter, pcsCase, openCase: 0, openBox: 0, openPcs: 0 });
     onClose();
   };
@@ -758,6 +763,8 @@ const ICONS = {
   users: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.9",
   settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 9 19.4a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.6 9a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1",
   back: "M19 12H5M11 18l-6-6 6-6",
+  check: "M20 6 9 17l-5-5",
+  info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 11v5M12 7.5v.5",
   plus: "M12 5v14M5 12h14",
   file: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M9 15h6",
 };
@@ -769,6 +776,77 @@ function Ic({ n, s = 16, style }) {
       style={{ verticalAlign: "-3px", flex: "none", ...style }}>
       <path d={d} />
     </svg>
+  );
+}
+
+// ---------- toasts: a tiny store any handler can call, no prop drilling ----------
+const Toaster = (() => {
+  let items = [], seq = 0;
+  const subs = new Set();
+  const emit = () => subs.forEach((fn) => fn(items));
+  const remove = (id) => { items = items.filter((t) => t.id !== id); emit(); };
+  const show = (msg, opts = {}) => {
+    const id = ++seq;
+    const t = { id, msg, tone: opts.tone || "info", actionLabel: opts.actionLabel, action: opts.action, ms: opts.ms === 0 ? 0 : (opts.ms || (opts.action ? 9000 : 4500)) };
+    items = [...items, t].slice(-4); emit();
+    if (t.ms) setTimeout(() => remove(id), t.ms);
+    return id;
+  };
+  return { show, remove, subscribe: (fn) => { subs.add(fn); fn(items); return () => subs.delete(fn); } };
+})();
+const toast = (msg, opts) => Toaster.show(msg, opts);
+const toastOk = (msg, opts) => Toaster.show(msg, { ...opts, tone: "ok" });
+const toastErr = (msg, opts) => Toaster.show(msg, { ...opts, tone: "bad" });
+// undoable action: do it now, offer a way back
+const toastUndo = (msg, undo) => Toaster.show(msg, {
+  tone: "info", actionLabel: "Undo",
+  action: async () => { try { await undo(); toastOk("Undone"); } catch (e) { toastErr("Couldn't undo: " + (e.message || e)); } },
+});
+
+function ToastHost() {
+  const [items, setItems] = useState([]);
+  useEffect(() => Toaster.subscribe((v) => setItems([...v])), []);
+  if (!items.length) return null;
+  return (
+    <div className="toasts">
+      {items.map((t) => (
+        <div key={t.id} className={"toast " + t.tone}>
+          <span className="ticon">
+            {t.tone === "ok" ? <Ic n="check" s={15} /> : t.tone === "bad" ? <Ic n="warn" s={15} /> : <Ic n="info" s={15} />}
+          </span>
+          <span className="tmsg">{t.msg}</span>
+          {t.action && <button className="tact" onClick={() => { t.action(); Toaster.remove(t.id); }}>{t.actionLabel}</button>}
+          <button className="tx" onClick={() => Toaster.remove(t.id)} aria-label="Dismiss">✕</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ---------- promise-based confirm, for the few things undo can't cover ----------
+let askConfirm = null;   // set by ConfirmHost
+const confirmAsync = (opts) => (askConfirm ? askConfirm(opts) : Promise.resolve(window.confirm(opts.body || opts.title)));
+function ConfirmHost() {
+  const [req, setReq] = useState(null);
+  useEffect(() => { askConfirm = (opts) => new Promise((resolve) => setReq({ ...opts, resolve })); return () => { askConfirm = null; }; }, []);
+  useEffect(() => {
+    if (!req) return;
+    const onKey = (e) => { if (e.key === "Escape") { req.resolve(false); setReq(null); } };
+    window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey);
+  }, [req]);
+  if (!req) return null;
+  const done = (v) => { req.resolve(v); setReq(null); };
+  return (
+    <div className="ovl" onClick={() => done(false)} style={{ alignItems: "center" }}>
+      <div className="confirmcard" onClick={(e) => e.stopPropagation()}>
+        <div className="ctitle">{req.title}</div>
+        {req.body && <div className="cbody">{req.body}</div>}
+        <div className="cbtns">
+          <button className="ghost2" onClick={() => done(false)}>{req.cancelLabel || "Cancel"}</button>
+          <button className={req.tone === "bad" ? "save danger" : "save"} onClick={() => done(true)} autoFocus>{req.confirmLabel || "Confirm"}</button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -981,20 +1059,43 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
     setBusy(true);
     try {
       const locked = await kvGet(lockKey(inv.warehouse, inv.date));
-      if (locked && !isAdmin) { alert(`${fmtDate(inv.date)} is locked. Ask an admin to reopen it.`); setBusy(false); return; }
+      if (locked && !isAdmin) { toastErr(`${fmtDate(inv.date)} is locked — ask an admin to reopen it.`); setBusy(false); return; }
       await postMovement(inv.warehouse, inv.date, "whole", inv.items, inv.posted?.items);
       const updated = { ...inv, posted: { at: new Date().toISOString(), by: myEmail, items: snapItems(inv.items) } };
       await saveDraftInvoice(updated); setEditing(updated);
       await loadImpact(updated);
+      toastOk(`${inv.no} posted — wholesale stock-out on ${fmtDate(inv.date)}`);
     } catch (e) { setDbErr("Post failed: " + (e.message || e)); }
     setBusy(false);
   };
-  const unpostInvoice = async (inv) => { if (!inv.posted) return; if (!window.confirm(`Reverse stock-out for ${inv.no}?`)) return; setBusy(true);
-    try { await postMovement(inv.warehouse, inv.date, "whole", [], inv.posted.items); await saveDraftInvoice({ ...inv, posted: null }); setEditing((e) => e && { ...e, posted: null }); }
-    catch (e) { setDbErr(String(e)); } setBusy(false); };
-  const deleteInvoice = async (inv) => { if (!window.confirm(`Delete invoice ${inv.no}?`)) return; if (inv.posted) await postMovement(inv.warehouse, inv.date, "whole", [], inv.posted.items); await saveInvoices(invoices.filter((x) => x.id !== inv.id));
+  const unpostInvoice = async (inv) => {
+    if (!inv.posted) return;
+    const was = inv.posted;
+    setBusy(true);
+    try {
+      await postMovement(inv.warehouse, inv.date, "whole", [], was.items);
+      await saveDraftInvoice({ ...inv, posted: null });
+      setEditing((e) => (e && e.id === inv.id ? { ...e, posted: null } : e));
+      toastUndo(`Stock posting for ${inv.no} removed`, async () => {
+        await postMovement(inv.warehouse, inv.date, "whole", was.items, null);
+        await saveDraftInvoice({ ...inv, posted: was });
+        setEditing((e) => (e && e.id === inv.id ? { ...e, posted: was } : e));
+      });
+    } catch (e) { setDbErr(String(e)); }
+    setBusy(false);
+  };
+  const deleteInvoice = async (inv) => {
+    const prev = invoices;
+    if (inv.posted) await postMovement(inv.warehouse, inv.date, "whole", [], inv.posted.items);
+    await saveInvoices(invoices.filter((x) => x.id !== inv.id));
     if (inv.soId) { const so = sos.find((x) => x.id === inv.soId); if (so) await saveSO({ ...so, status: "open" }); }
-    setEditing(null); setView("invoices"); };
+    setEditing(null); setView("invoices");
+    toastUndo(`Invoice ${inv.no} deleted`, async () => {
+      await saveInvoices(prev);
+      if (inv.posted) await postMovement(inv.warehouse, inv.date, "whole", inv.posted.items, null);
+      if (inv.soId) { const so = sos.find((x) => x.id === inv.soId); if (so) await saveSO({ ...so, status: "invoiced" }); }
+    });
+  };
 
   // ---- SO actions ----
   const saveSO = async (so) => { const list = sos.slice(); const i = list.findIndex((x) => x.id === so.id); if (i >= 0) list[i] = so; else list.push(so); await saveSos(list); };
@@ -1025,7 +1126,12 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
     saveSO({ ...so, status: "invoiced" });
   };
   const invOfSO = (so) => so && invoices.find((i) => i.soId === so.id);
-  const deleteSO = async (so) => { if (!window.confirm(`Delete ${so.no}?`)) return; await saveSos(sos.filter((x) => x.id !== so.id)); setEditing(null); };
+  const deleteSO = async (so) => {
+    const prev = sos;
+    await saveSos(sos.filter((x) => x.id !== so.id));
+    setEditing(null); setView("so");
+    toastUndo(`${so.no} deleted`, () => saveSos(prev));
+  };
 
   // ---- credit note actions: always item-wise; restock=true also adds stock back ----
   const postReturn = async (ret) => {
@@ -1033,7 +1139,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
     try {
       if (ret.restock) {
         const locked = await kvGet(lockKey(ret.warehouse, ret.date));
-        if (locked && !isAdmin) { alert(`${fmtDate(ret.date)} is locked. Ask an admin to reopen it.`); setBusy(false); return; }
+        if (locked && !isAdmin) { toastErr(`${fmtDate(ret.date)} is locked — ask an admin to reopen it.`); setBusy(false); return; }
         await postMovement(ret.warehouse, ret.date, "edit", ret.items, ret.posted?.items);
       } else if (ret.posted) {
         await postMovement(ret.warehouse, ret.date, "edit", [], ret.posted.items); // was restocked before, now not
@@ -1042,23 +1148,39 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
       const updated = { ...ret, amount: docTotal(ret), approved: stamp, posted: { ...stamp, items: ret.restock ? snapItems(ret.items) : [] } };
       const list = cnotes.slice(); const i = list.findIndex((x) => x.id === ret.id); if (i >= 0) list[i] = updated; else list.push(updated);
       saveCnotes(list); setEditing(null);
-      alert(ret.restock
+      toastOk(ret.restock
         ? `Credit note ${ret.no} approved — party credited and stock added back on ${fmtDate(ret.date)}.`
         : `Credit note ${ret.no} approved — party credited, no stock change.`);
     } catch (e) { setDbErr("Post failed: " + (e.message || e)); }
     setBusy(false);
   };
   const saveDraftReturn = (ret) => { const list = cnotes.slice(); const upd = { ...ret, amount: docTotal(ret) }; const i = list.findIndex((x) => x.id === ret.id); if (i >= 0) list[i] = upd; else list.push(upd); saveCnotes(list); };
-  const deleteCnote = async (cn) => { if (!window.confirm(`Delete ${cn.no || "credit note"}?`)) return; if (cn.posted?.items?.length) await postMovement(cn.warehouse, cn.date, "edit", [], cn.posted.items); saveCnotes(cnotes.filter((x) => x.id !== cn.id)); setEditing(null); };
+  const deleteCnote = async (cn) => {
+    const prev = cnotes;
+    if (cn.posted?.items?.length) await postMovement(cn.warehouse, cn.date, "edit", [], cn.posted.items);
+    saveCnotes(cnotes.filter((x) => x.id !== cn.id));
+    setEditing(null);
+    toastUndo(`${cn.no || "Credit note"} deleted`, async () => {
+      saveCnotes(prev);
+      if (cn.posted?.items?.length) await postMovement(cn.warehouse, cn.date, "edit", cn.posted.items, null);
+    });
+  };
   // send an approved CN back to draft: reverse any stock and drop it from the ledger
   const unapproveCN = async (cn) => {
-    if (!window.confirm(`Un-approve ${cn.no}? It returns to draft and is removed from the party ledger.`)) return;
+    const wasApproved = cn.approved, wasPosted = cn.posted;
     setBusy(true);
     try {
       if (cn.posted?.items?.length) await postMovement(cn.warehouse, cn.date, "edit", [], cn.posted.items);
       const upd = { ...cn, approved: null, posted: null };
       const list = cnotes.slice(); const i = list.findIndex((x) => x.id === cn.id); if (i >= 0) list[i] = upd;
       saveCnotes(list); setEditing((e) => e && { ...e, approved: null, posted: null });
+      toastUndo(`${cn.no} returned to draft — it no longer shows in the party ledger`, async () => {
+        if (wasPosted?.items?.length) await postMovement(cn.warehouse, cn.date, "edit", wasPosted.items, null);
+        const back = cnotes.slice(); const j = back.findIndex((x) => x.id === cn.id);
+        if (j >= 0) back[j] = { ...cn, approved: wasApproved, posted: wasPosted };
+        saveCnotes(back);
+        setEditing((e) => (e && e.id === cn.id ? { ...e, approved: wasApproved, posted: wasPosted } : e));
+      });
     } catch (e) { setDbErr("Un-approve failed: " + (e.message || e)); }
     setBusy(false);
   };
@@ -1316,6 +1438,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
   return (
     <div className="wrap">
       <style>{CSS}</style>
+      <ToastHost /><ConfirmHost />
       <div className="shell">
       <Rail items={railItems} onSignOut={signOut} email={myEmail} />
       <div className="main">
@@ -1372,7 +1495,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
             </div>
             <div style={{ display: "flex", gap: 10 }}>
               {!ro && editing.kind === "invoice" && <>
-                <button className="ghost2" onClick={() => saveDraftInvoice(editing).then(() => alert("Saved."))} disabled={busy}>Save draft</button>
+                <button className="ghost2" onClick={() => saveDraftInvoice(editing).then(() => toastOk("Draft saved"))} disabled={busy}>Save draft</button>
                 {editing.posted && <button className="ghost2" title="Removes this invoice's stock-out from the day — the invoice stays, stock goes back" onClick={() => unpostInvoice(editing)} disabled={busy}>Undo stock posting</button>}
                 <button className="save" title={editing.posted ? "Replaces the earlier stock-out with the lines as they are now" : "Records these lines as a Wholesale stock-out on the invoice date"}
                   onClick={() => postInvoice(editing)} disabled={busy || !editing.partyId || editing.items.length === 0}>
@@ -1380,8 +1503,8 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
               </>}
               {!ro && editing.kind === "so" && <>
                 <button className="ghost2" disabled={busy} onClick={async () => {
-                  if (!editing.partyId) { alert("Select a party first."); return; }
-                  if (!editing.items.length) { alert("Add at least one item."); return; }
+                  if (!editing.partyId) { toastErr("Select a party first."); return; }
+                  if (!editing.items.length) { toastErr("Add at least one item."); return; }
                   setBusy(true);
                   try { await saveSO(editing); setEditing(null); setView("so"); }
                   catch (e) { setDbErr("Save failed: " + (e.message || e)); }
@@ -1392,7 +1515,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
                   : <button className="save" onClick={() => soToInvoice(editing)} disabled={busy || !editing.partyId || editing.items.length === 0}>→ Create Invoice</button>; })()}
               </>}
               {!ro && editing.kind === "return" && <>
-                <button className="ghost2" onClick={() => { saveDraftReturn(editing); alert("Saved."); }} disabled={busy}>Save draft</button>
+                <button className="ghost2" onClick={() => { saveDraftReturn(editing); toastOk("Draft saved"); }} disabled={busy}>Save draft</button>
                 {editing.approved && <button className="ghost2" onClick={() => unapproveCN(editing)} disabled={busy}>Un-approve</button>}
                 <button className="save" onClick={() => postReturn(editing)} disabled={busy || !editing.partyId || editing.items.length === 0}>{busy ? "…" : editing.approved ? "Re-approve" : (editing.restock ? "Approve + add stock back" : "Approve credit note")}</button>
               </>}
@@ -1485,12 +1608,13 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
               <label>Amount<input value={payForm.amount} inputMode="decimal" onChange={(e) => setPayForm({ ...payForm, amount: e.target.value })} /></label>
               <label>Mode<input value={payForm.mode} onChange={(e) => setPayForm({ ...payForm, mode: e.target.value })} /></label>
               <button className="save" onClick={() => {
-                if (!payForm.invoiceId) { alert("Select a pending invoice."); return; }
+                if (!payForm.invoiceId) { toastErr("Select a pending invoice."); return; }
                 const inv = payPending.find((i) => i.id === payForm.invoiceId);
                 const amt = Number(payForm.amount);
-                if (!(amt > 0)) { alert("Enter an amount."); return; }
-                if (inv && amt > inv._bal + 0.5) { alert(`Amount exceeds the invoice balance (${inr(inv._bal)}).`); return; }
+                if (!(amt > 0)) { toastErr("Enter an amount."); return; }
+                if (inv && amt > inv._bal + 0.5) { toastErr(`That is more than the invoice balance of ${inr(inv._bal)}.`); return; }
                 savePayments([...payments, { ...payForm, amount: amt }]); setPayForm(null); setPayPending([]);
+                toastOk(`Payment of ${inr(amt)} recorded`);
               }}>Save</button>
               <button className="ghost2" onClick={() => { setPayForm(null); setPayPending([]); }}>Cancel</button>
             </div></div>
@@ -1498,7 +1622,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
           <ListTable rows={payments} cols={["Date", "Party", "Invoice", "Amount", "Mode"]}
             render={(x) => [fmtDate(x.date), partyName(x.partyId), (invoices.find((i) => i.id === x.invoiceId)?.no) || x.invoiceId || "—", inr(x.amount), x.mode]}
             onView={(x) => openPreview(x, "payment")} onPDF={(x) => docPDF({ ...x, no: x.no || "RCPT-" + String(x.id || "").replace(/^pay_/, "") }, "", "Receipt", true, "payment")}
-            onDelete={isAdmin ? (x) => { if (window.confirm("Delete payment?")) savePayments(payments.filter((y) => y.id !== x.id)); } : null} />
+            onDelete={isAdmin ? (x) => { const prev = payments; savePayments(payments.filter((y) => y.id !== x.id)); toastUndo(`Payment of ${inr(x.amount)} deleted`, () => savePayments(prev)); } : null} />
         </div>
       )}
       {!editing && view === "credit" && (
@@ -1576,9 +1700,9 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
                 </label>
                 <label>Opening Bal (Dr+)<input value={partyForm.opening} inputMode="decimal" onChange={(e) => setPartyForm({ ...partyForm, opening: e.target.value })} /></label>
                 <button className="save" onClick={() => {
-                  if (!partyForm.name.trim()) { alert("Name required."); return; }
+                  if (!partyForm.name.trim()) { toastErr("Give the party a name."); return; }
                   const g = (partyForm.gstin || "").trim();
-                  if (g && g.length !== 15) { alert("GSTIN must be 15 characters (or leave it blank for an unregistered party)."); return; }
+                  if (g && g.length !== 15) { toastErr("A GSTIN is 15 characters — leave it blank for an unregistered party."); return; }
                   const rec = { ...partyForm, name: partyForm.name.trim(), gstin: g, opening: Number(partyForm.opening) || 0 };
                   const list = parties.slice(); const i = list.findIndex((x) => x.id === rec.id);
                   if (i >= 0) list[i] = rec; else list.push(rec); saveParties(list); setPartyForm(null);
@@ -1589,7 +1713,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
           )}
           <ListTable rows={parties} cols={["Name", "GSTIN", "City / State", "Phone", "Opening Bal"]}
             render={(p) => [p.name, p.gstin || "—", [p.city, p.state].filter(Boolean).join(", ") || "—", p.phone || "—", p.opening ? inr(p.opening) : "0"]}
-            onOpen={(p) => setPartyForm({ ...p, opening: p.opening || "" })} onDelete={isAdmin ? (p) => { if (window.confirm(`Delete ${p.name}?`)) saveParties(parties.filter((x) => x.id !== p.id)); } : null} />
+            onOpen={(p) => setPartyForm({ ...p, opening: p.opening || "" })} onDelete={isAdmin ? (p) => { const prev = parties; saveParties(parties.filter((x) => x.id !== p.id)); toastUndo(`${p.name} deleted`, () => saveParties(prev)); } : null} />
         </div>
       )}
 
@@ -2128,7 +2252,7 @@ export default function App() {
   const renameProductCode = (oldCode, newCode) => {
     if (!newCode || newCode === oldCode) return;
     if (products.some((p) => p.code.toLowerCase() === newCode.toLowerCase() && p.code !== oldCode)) {
-      alert(`Code "${newCode}" already exists.`);
+      toastErr(`Code ${newCode} already exists.`);
       return;
     }
     setProducts((prev) => {
@@ -2178,9 +2302,13 @@ export default function App() {
       setOpening((prev) => ({ ...prev, [np.code]: { c: np.openCase || 0, b: np.openBox || 0, p: np.openPcs || 0 } }));
   };
   // ---- delete a product from this warehouse's master (admin only) ----
-  const deleteProduct = (p) => {
+  const deleteProduct = async (p) => {
     if (!isAdmin) return;
-    if (!window.confirm(`Delete "${p.desc}" (${p.code}) from ${wh}? This removes it from the product list and its pricing. Past saved movements keep their record but the item won't appear going forward.`)) return;
+    if (!(await confirmAsync({
+      title: `Delete ${p.desc}?`,
+      body: `Code ${p.code} will be removed from ${wh} along with its pricing. Saved movements keep their record, but the item won't appear going forward.`,
+      confirmLabel: "Delete product", tone: "bad",
+    }))) return;
     setProducts((prev) => {
       const next = prev.filter((x) => x.code !== p.code);
       kvSetBg(prodKey(wh), next);
@@ -2379,6 +2507,7 @@ export default function App() {
       setSavedAt(new Date());
       setPromptReport(true);   // nudge the user to generate the daily PDF
       setDbError(null);
+      toastOk(`${fmtDate(date)} saved and locked`);
     } catch (e) {
       setDbError("Save failed: " + (e.message || e));
     }
@@ -2387,7 +2516,11 @@ export default function App() {
 
   // ---- admin: reopen a locked day for editing ----
   const reopenDay = async () => {
-    if (!window.confirm(`Reopen ${fmtDate(date)} for ${wh}? Staff will be able to edit this day again.`)) return;
+    if (!(await confirmAsync({
+      title: `Reopen ${fmtDate(date)}?`,
+      body: `Staff will be able to edit ${wh} for this day again. The day's report stays as it was until you regenerate it.`,
+      confirmLabel: "Reopen day",
+    }))) return;
     setSaving(true);
     try {
       // reopening invalidates the day's report — clear it so it must be regenerated
@@ -2396,6 +2529,7 @@ export default function App() {
       setReported(false);
       setSavedAt(null);
       setDbError(null);
+      toastOk(`${fmtDate(date)} reopened — the report must be generated again before the next day`);
     } catch (e) {
       setDbError("Reopen failed: " + (e.message || e));
     }
@@ -2595,7 +2729,7 @@ export default function App() {
     await invalidateAfter(wh, asOn);
     if (asOn === date) { setOpening(merged); }
     else loadDay(wh, date, next);
-    alert(`${wh}: ${newProds.length} new product(s) added, ${Object.keys(updates).length} updated, opening set as on ${fmtDate(asOn)} for ${Object.keys(openMap).length} product(s).`);
+    toastOk(`${wh}: ${newProds.length} new, ${Object.keys(updates).length} updated, opening set for ${Object.keys(openMap).length} products as on ${fmtDate(asOn)}`);
   };
 
   // ---- export all tabs to one Excel workbook ----
@@ -2841,6 +2975,7 @@ export default function App() {
       setReported(true);
       setPromptReport(false);
       setDbError(null);
+      toastOk(`Report for ${fmtDate(date)} generated and downloaded`);
     } catch (e) {
       setDbError("Report failed: " + (e.message || e));
     }
@@ -2852,8 +2987,12 @@ export default function App() {
   const renameWarehouse = async () => {
     const name = prompt(`Rename warehouse "${wh}" to:`, wh);
     if (!name || name === wh) return;
-    if (warehouses.includes(name)) { alert("A warehouse with that name already exists."); return; }
-    if (!window.confirm(`Rename "${wh}" → "${name}"? All its stock history moves with it.`)) return;
+    if (warehouses.includes(name)) { toastErr("A warehouse with that name already exists."); return; }
+    if (!(await confirmAsync({
+      title: "Rename this warehouse?",
+      body: `"${wh}" becomes "${name}". All of its stock history, invoices and users move with it.`,
+      confirmLabel: "Rename",
+    }))) return;
     setRenaming(true);
     try {
       for (const pre of ["cad:mv:", "cad:open:", "cad:count:"]) {
@@ -2888,7 +3027,7 @@ export default function App() {
   const addWarehouse = async () => {
     const name = prompt("New warehouse name:");
     if (!name) return;
-    if (warehouses.includes(name)) { alert("Already exists"); return; }
+    if (warehouses.includes(name)) { toastErr("A warehouse with that name already exists."); return; }
     const w = [...warehouses, name];
     setWarehouses(w); kvSetBg(K_WAREHOUSES, w); setWh(name);
   };
@@ -2959,6 +3098,7 @@ export default function App() {
   return (
     <div className="wrap">
       <style>{CSS}</style>
+      <ToastHost /><ConfirmHost />
       <div className="shell">
       <Rail items={railItems} onSignOut={signOut} email={myEmail} />
       <div className="main">
@@ -4101,6 +4241,26 @@ const CSS = `
 .modname{font-weight:600;color:var(--ink);font-size:15px}
 .modsub{font-size:12px;color:var(--ink-3);margin-top:6px;line-height:1.5}
 .credit{text-align:center;font-size:11px;color:var(--ink-4);padding:16px}
+
+/* ================= toasts & confirm ================= */
+.toasts{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:400;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
+.toast{display:flex;align-items:center;gap:10px;background:var(--ink);color:#fff;border-radius:var(--r);padding:9px 10px 9px 12px;font-size:12.5px;box-shadow:var(--sh-lg);pointer-events:auto;min-width:260px;max-width:min(560px,92vw);animation:tin .18s cubic-bezier(.2,.8,.2,1)}
+@keyframes tin{from{transform:translateY(10px);opacity:0}to{transform:none;opacity:1}}
+.toast .ticon{display:inline-flex;opacity:.85;flex:none}
+.toast.ok .ticon{color:#5fd39b}
+.toast.bad{background:#7f1d18}
+.toast.bad .ticon{color:#ffb4ad}
+.tmsg{flex:1;line-height:1.45}
+.tact{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.26);color:#fff;border-radius:var(--r-xs);padding:4px 10px;font-size:12px;font-weight:600;flex:none}
+.tact:hover{background:rgba(255,255,255,.24)}
+.tx{background:none;border:none;color:rgba(255,255,255,.55);font-size:12px;padding:2px 4px;flex:none}
+.tx:hover{color:#fff}
+.confirmcard{background:var(--surf);border-radius:var(--r-lg);width:100%;max-width:420px;padding:22px 24px 18px;box-shadow:var(--sh-lg);animation:rise .18s cubic-bezier(.2,.8,.2,1)}
+.ctitle{font-size:15.5px;font-weight:600;margin-bottom:7px}
+.cbody{font-size:13px;color:var(--ink-2);line-height:1.6}
+.cbtns{display:flex;justify-content:flex-end;gap:9px;margin-top:20px}
+.save.danger{background:var(--bad);border-color:var(--bad)}
+.save.danger:hover{background:#8f1e17;border-color:#8f1e17}
 
 /* ================= sales-rep mobile ================= */
 .mwrap{max-width:460px;margin:0 auto;min-height:100vh;background:var(--bg);font-family:var(--fs);color:var(--ink);padding-bottom:30px}
