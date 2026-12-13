@@ -4688,6 +4688,7 @@ export default function App() {
         </div>
       )}
 
+      {!shared && (tab === "entry" || tab === "stocktake") && <div className="daybar-space" />}
       {!shared && (tab === "entry" || tab === "stocktake") && (
         <div className="daybar">
           <span className={"livepill" + (locked ? " lock" : "")} title={locked ? "This day is locked" : "This day is open for entry"}>
@@ -4840,8 +4841,12 @@ const CSS = `
 
 .tabctx{display:flex;align-items:center;gap:7px;padding:6px 0 6px 10px;margin-left:6px;border-left:1px solid var(--line)}
 .tabctx .whsel{max-width:160px}
-.daybar{position:sticky;bottom:0;z-index:20;display:flex;align-items:center;gap:10px;padding:9px 14px;background:var(--surf);border-top:1px solid var(--line-2);box-shadow:0 -2px 10px rgba(20,24,30,.05)}
+/* pinned to the viewport, clear of the rail — sticky can't work here because
+   the content column establishes its own scroll context */
+.daybar{position:fixed;left:var(--rail-w);right:0;bottom:0;z-index:25;display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--surf);border-top:1px solid var(--line-2);box-shadow:0 -3px 14px rgba(20,24,30,.07)}
 .daybar .saved{font-size:12px}
+.daybar-space{height:56px}
+@media (max-width:640px){ .daybar{padding:9px 10px;gap:7px;flex-wrap:wrap} .daybar-space{height:72px} }
 /* ================= toolbars / filters ================= */
 .toolbar{display:flex;gap:9px;align-items:center;padding:11px 12px 8px;flex-wrap:wrap}
 .search{flex:1;min-width:200px;padding:6px 11px;border:1px solid var(--line-2);border-radius:var(--r-sm);background:var(--surf);font-size:12.5px;color:var(--ink)}
