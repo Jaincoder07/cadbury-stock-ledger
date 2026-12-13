@@ -133,10 +133,10 @@ const REPORT_GATE_FROM = "2026-07-10"; // next-day report gating applies only fr
 // Modules still in testing. ON locally (VITE_ENABLE_WHOLESALE=true in .env.local),
 // OFF on the live Vercel build, so production only shows the Stock Ledger.
 const WHOLESALE_ENABLED = String(import.meta.env.VITE_ENABLE_WHOLESALE) === "true";
-// Private access code for the unfinished Wholesale module. Admin-only, and only
-// obscurity (it ships in the bundle) - set VITE_WHOLESALE_CODE in Vercel to change it.
-const WS_CODE = import.meta.env.VITE_WHOLESALE_CODE || "KV-WS-4731";
-const WS_UNLOCK_KEY = "cad:wsunlock";
+// The unfinished Wholesale module is shown only to these admin emails.
+// Override with VITE_WHOLESALE_ADMINS (comma separated), or "*" for every admin.
+const WS_ADMINS = String(import.meta.env.VITE_WHOLESALE_ADMINS || "ankit.jain@jainankit.in")
+  .toLowerCase().split(",").map((x) => x.trim()).filter(Boolean);
 
 // storage lives in Supabase (src/storage.js) — shared across all devices/users.
 
@@ -1598,17 +1598,6 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState("dashboard");   // dashboard | entry | stocktake | report | monthly | config | users
   const [moduleSel, setModuleSel] = useState(null); // null (picker) | "ledger" | "invoicing"
-  // private unlock for the wholesale module (admin only)
-  const [wsUnlocked, setWsUnlocked] = useState(() => { try { return localStorage.getItem(WS_UNLOCK_KEY) === WS_CODE; } catch { return false; } });
-  const [askCode, setAskCode] = useState(false);
-  const [codeTry, setCodeTry] = useState("");
-  const [codeErr, setCodeErr] = useState("");
-  const submitCode = (e) => {
-    e.preventDefault();
-    if (codeTry.trim() !== WS_CODE) { setCodeErr("Incorrect code."); return; }
-    try { localStorage.setItem(WS_UNLOCK_KEY, WS_CODE); } catch { /* ignore */ }
-    setWsUnlocked(true); setAskCode(false); setModuleSel("invoicing");
-  };
   const [showZero, setShowZero] = useState(true);
   const [config, setConfig] = useState(CONFIG_DEFAULT);
 
@@ -2461,8 +2450,9 @@ export default function App() {
       </div>
     </div>
   );
-  // Wholesale is reachable either by the local dev flag, or by an admin entering the private code.
-  const wsAllowed = (WHOLESALE_ENABLED || wsUnlocked) && (isAdmin || isViewer);
+  // Wholesale: local dev flag, or an admin on the allowlist.
+  const wsAllowed = (WHOLESALE_ENABLED && (isAdmin || isViewer))
+    || (isAdmin && (WS_ADMINS.includes("*") || WS_ADMINS.includes(myEmail || "")));
   const canSwitchModule = wsAllowed;
   const effectiveModule = (moduleSel === "invoicing" && wsAllowed) ? "invoicing" : "ledger";
   if (WHOLESALE_ENABLED && (isAdmin || isViewer) && !moduleSel) return <ModulePicker onPick={setModuleSel} />;
@@ -2511,8 +2501,7 @@ export default function App() {
           <button className="ghost icon" onClick={() => setDate(addDays(date, +1))} title="Next day">›</button>
           {date !== todayStr() && <button className="ghost" onClick={() => setDate(todayStr())}>Today</button>}
           <span className="sep" />
-          {isAdmin && <button className="ghost" title="Wholesale invoicing (private)"
-            onClick={() => { if (wsAllowed) setModuleSel("invoicing"); else { setCodeTry(""); setCodeErr(""); setAskCode(true); } }}>🧾 WS</button>}
+          {wsAllowed && <button className="ghost" title="Wholesale invoicing" onClick={() => setModuleSel("invoicing")}>🧾 Wholesale</button>}
           <PasswordButton email={myEmail} />
           <button className="ghost" onClick={signOut} title={`${myEmail} (${isAdmin ? "admin" : "user"}) — sign out`}>
             {myEmail.split("@")[0]} ⏻
@@ -3327,21 +3316,6 @@ export default function App() {
               </tfoot>
             </table>
           </div>
-        </div>
-      )}
-
-      {askCode && (
-        <div className="ovl" style={{ alignItems: "center" }} onClick={() => setAskCode(false)}>
-          <form className="loginbox" onClick={(e) => e.stopPropagation()} onSubmit={submitCode}>
-            <div className="title" style={{ textAlign: "center", color: "#2a2018", fontSize: 16 }}>WHOLESALE ACCESS</div>
-            <div className="sub" style={{ textAlign: "center", color: "#6b5a45", marginBottom: 10 }}>
-              This module is still being built. Enter the access code.
-            </div>
-            <label>Access code<input type="password" value={codeTry} onChange={(e) => setCodeTry(e.target.value)} autoFocus /></label>
-            {codeErr && <div className="aperr">{codeErr}</div>}
-            <button className="save" type="submit" disabled={!codeTry} style={{ width: "100%", marginTop: 14, padding: 11 }}>Unlock</button>
-            <button type="button" className="ghost2" style={{ width: "100%", marginTop: 8, padding: 10 }} onClick={() => setAskCode(false)}>Cancel</button>
-          </form>
         </div>
       )}
 
