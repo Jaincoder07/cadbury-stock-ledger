@@ -901,7 +901,9 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
   const unpostInvoice = async (inv) => { if (!inv.posted) return; if (!window.confirm(`Reverse stock-out for ${inv.no}?`)) return; setBusy(true);
     try { await postMovement(inv.warehouse, inv.date, "whole", [], inv.posted.items); await saveDraftInvoice({ ...inv, posted: null }); setEditing((e) => e && { ...e, posted: null }); }
     catch (e) { setDbErr(String(e)); } setBusy(false); };
-  const deleteInvoice = async (inv) => { if (!window.confirm(`Delete invoice ${inv.no}?`)) return; if (inv.posted) await postMovement(inv.warehouse, inv.date, "whole", [], inv.posted.items); await saveInvoices(invoices.filter((x) => x.id !== inv.id)); setEditing(null); };
+  const deleteInvoice = async (inv) => { if (!window.confirm(`Delete invoice ${inv.no}?`)) return; if (inv.posted) await postMovement(inv.warehouse, inv.date, "whole", [], inv.posted.items); await saveInvoices(invoices.filter((x) => x.id !== inv.id));
+    if (inv.soId) { const so = sos.find((x) => x.id === inv.soId); if (so) await saveSO({ ...so, status: "open" }); }
+    setEditing(null); setView("invoices"); };
 
   // ---- SO actions ----
   const saveSO = async (so) => { const list = sos.slice(); const i = list.findIndex((x) => x.id === so.id); if (i >= 0) list[i] = so; else list.push(so); await saveSos(list); };
@@ -931,6 +933,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
     setEditing((e) => ({ ...e, items: [...e.items, ...items], soId: soId, note: e.note || `From ${so.no}` }));
     saveSO({ ...so, status: "invoiced" });
   };
+  const invOfSO = (so) => so && invoices.find((i) => i.soId === so.id);
   const deleteSO = async (so) => { if (!window.confirm(`Delete ${so.no}?`)) return; await saveSos(sos.filter((x) => x.id !== so.id)); setEditing(null); };
 
   // ---- credit note actions: always item-wise; restock=true also adds stock back ----
@@ -1264,7 +1267,9 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
               {editing.kind === "return" && (editing.restock
                 ? `Approving credits the party ${inr(docTotal(editing))} and adds stock back via Edit/Cancel on ${fmtDate(editing.date)} in ${editing.warehouse}.`
                 : `Approving credits the party ${inr(docTotal(editing))}. No stock change (tick "Add stock back" if goods were returned).`)}
-              {editing.kind === "so" && `Sales order — no stock impact until converted to an invoice.`}
+              {editing.kind === "so" && (() => { const li = invOfSO(editing); return li
+                ? <>Already invoiced as <b>{li.no}</b> dated {fmtDate(li.date)} — edit that invoice for any change.</>
+                : "Sales order — no stock impact until converted to an invoice."; })()}
             </div>
             <div style={{ display: "flex", gap: 10 }}>
               {!ro && editing.kind === "invoice" && <>
@@ -1281,7 +1286,9 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
                   catch (e) { setDbErr("Save failed: " + (e.message || e)); }
                   setBusy(false);
                 }}>{busy ? "Saving…" : "Save"}</button>
-                <button className="save" onClick={() => soToInvoice(editing)} disabled={busy || !editing.partyId || editing.items.length === 0}>→ Create Invoice</button>
+                {(() => { const li = invOfSO(editing); return li
+                  ? <button className="save" onClick={() => { setView("invoices"); openDoc("invoice", li); }}>→ Open {li.no}</button>
+                  : <button className="save" onClick={() => soToInvoice(editing)} disabled={busy || !editing.partyId || editing.items.length === 0}>→ Create Invoice</button>; })()}
               </>}
               {!ro && editing.kind === "return" && <>
                 <button className="ghost2" onClick={() => { saveDraftReturn(editing); alert("Saved."); }} disabled={busy}>Save draft</button>
@@ -1308,7 +1315,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
         <div className="report">
           <div className="toolbar"><div className="ptitle" style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#2a2018" }}>Sales Orders — {wh}</div><div className="spacer" />{!ro && <button className="save" onClick={newSO}>＋ New Sales Order</button>}</div>
           <ListTable rows={sos} cols={["No.", "Party", "Date", "Items", "Value", "Status"]}
-            render={(so) => [so.no, partyName(so.partyId), fmtDate(so.date), so.items.length, inr(docTotal(so)), so.status === "invoiced" ? <span className="oktxt">invoiced</span> : <span className="dim">open</span>]}
+            render={(so) => [so.no, partyName(so.partyId), fmtDate(so.date), so.items.length, inr(docTotal(so)), (() => { const li = invOfSO(so); return li ? <span className="oktxt">invoiced · {li.no}</span> : <span className="dim">open</span>; })()]}
             onOpen={(so) => openDoc("so", so)} onView={(so) => openPreview(so, "so")} onPDF={(so) => docPDF(so, "", "SO", false, "so")} />
         </div>
       )}
