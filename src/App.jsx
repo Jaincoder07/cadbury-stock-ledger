@@ -713,7 +713,27 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
 
   const prodByCode = useMemo(() => { const m = {}; (products || []).forEach((p) => (m[p.code] = p)); return m; }, [products]);
   const costOf = (code, mrp) => skuPricing(mrp, config.perSku[code] || {}, config.ourMargin).cost;
-  const wsRate = (p) => Math.round(p.mrp * (1 - (config.perSku[p.code]?.ws ?? SKU_DEFAULTS.ws) / 100) * 100) / 100;
+  // standard wholesale discount % defined per product (from the Excel 'Standard Discount %')
+  const stdDisc = (code) => normWs(config.perSku[code]?.ws ?? SKU_DEFAULTS.ws);
+  const wsRate = (p) => Math.round(p.mrp * (1 - stdDisc(p.code) / 100) * 100) / 100;
+  // suggested ACTUAL discount: the % last billed to THIS party for THIS product,
+  // else the % last billed to anyone for it, else the standard.
+  const suggestDisc = (partyId, code, std) => {
+    const discOf = (it) => it.disc != null ? Number(it.disc)
+      : (it.mrp ? (1 - (Number(it.rate) || 0) / it.mrp) * 100 : null);
+    const scan = (list) => {
+      let best = null, bestDate = "";
+      list.forEach((inv) => inv.items?.forEach((it) => {
+        if (it.code !== code) return;
+        const d = discOf(it);
+        if (d == null || !(inv.date >= bestDate)) return;
+        bestDate = inv.date; best = Math.round(d * 100) / 100;
+      }));
+      return best;
+    };
+    return (partyId && scan(invoices.filter((i) => i.partyId === partyId)))
+        ?? scan(invoices) ?? std;
+  };
   const partyName = (id) => parties.find((x) => x.id === id)?.name || "—";
 
   useEffect(() => { let a = true; (async () => {
@@ -734,8 +754,10 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
   const saveSos = async (v) => { setSos(v); await kvSet(soKey(wh), v); };
 
   const linePcs = (it) => toPcs(it.c, it.b, it.p, it.pcsCase, it.pcsOuter);
-  const lineAmt = (it) => linePcs(it) * (Number(it.rate) || 0);
-  const marginPc = (it) => (Number(it.rate) || 0) - (it.cost || 0);
+  const lineRate = (it) => it.disc != null && it.mrp ? Math.round(it.mrp * (1 - Number(it.disc) / 100) * 100) / 100 : (Number(it.rate) || 0);
+  const lineAmt = (it) => linePcs(it) * lineRate(it);
+  const marginPc = (it) => lineRate(it) - (it.cost || 0);
+  const excessPc = (it) => (Number(it.disc) || 0) - (Number(it.std) || 0);
   const docTotal = (d) => (d.items || []).reduce((a, it) => a + lineAmt(it), 0);
   const nextNo = (list, pfx) => { const nums = (list || []).map((i) => parseInt(String(i.no).replace(/\D/g, ""), 10) || 0); return pfx + "-" + String((nums.length ? Math.max(...nums) : 0) + 1).padStart(4, "0"); };
 
@@ -745,8 +767,28 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
   const newReturn = () => setEditing({ kind: "return", id: "cn_" + Date.now(), no: nextNo(cnotes, "CN"), date: todayStr(), partyId: "", warehouse: wh, type: "return", restock: true, items: [], note: "", posted: null });
   const openDoc = (kind, doc) => setEditing({ kind, ...JSON.parse(JSON.stringify(doc)) });
 
-  const addLine = (p) => { setEditing((e) => ({ ...e, items: [...e.items, { code: p.code, desc: p.desc, c: 0, b: 0, p: 0, rate: wsRate(p), cost: costOf(p.code, p.mrp), mrp: p.mrp, pcsCase: p.pcsCase, pcsOuter: p.pcsOuter }] })); setPickQuery(""); };
-  const setLine = (i, f, v) => setEditing((e) => { const items = e.items.slice(); items[i] = { ...items[i], [f]: v }; return { ...e, items }; });
+  const addLine = (p) => {
+    setEditing((e) => {
+      const std = stdDisc(p.code);
+      const disc = suggestDisc(e.partyId, p.code, std);
+      return { ...e, items: [...e.items, { code: p.code, desc: p.desc, c: 0, b: 0, p: 0,
+        std, disc, rate: Math.round(p.mrp * (1 - disc / 100) * 100) / 100,
+        cost: costOf(p.code, p.mrp), mrp: p.mrp, pcsCase: p.pcsCase, pcsOuter: p.pcsOuter }] };
+    });
+    setPickQuery("");
+  };
+  const setLine = (i, f, v) => setEditing((e) => {
+    const items = e.items.slice(); const it = { ...items[i], [f]: v };
+    if (f === "disc" && it.mrp) it.rate = Math.round(it.mrp * (1 - Number(v) / 100) * 100) / 100;
+    if (f === "rate" && it.mrp) it.disc = Math.round((1 - Number(v) / it.mrp) * 10000) / 100;
+    items[i] = it; return { ...e, items };
+  });
+  // re-suggest discounts for all lines when the party changes
+  const reSuggest = (partyId) => setEditing((e) => ({ ...e, partyId, items: (e.items || []).map((it) => {
+    const std = it.std ?? stdDisc(it.code);
+    const disc = suggestDisc(partyId, it.code, std);
+    return { ...it, std, disc, rate: Math.round(it.mrp * (1 - disc / 100) * 100) / 100 };
+  }) }));
   const delLine = (i) => setEditing((e) => ({ ...e, items: e.items.filter((_, x) => x !== i) }));
 
   const dPickQuery = useDeferredValue(pickQuery);
@@ -889,8 +931,10 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
     doc.setFont("helvetica", "normal"); doc.text(partyName(d.partyId), 26, 33);
     let head, body, colStyles;
     if (showPricing) {
-      head = [["#", "Product", "C·B·P", "Pcs", "MRP", "Cost", "Rate", "Amount"]];
-      body = (d.items || []).map((it, i) => [i + 1, it.desc, `${it.c}·${it.b}·${it.p}`, linePcs(it), it.mrp, (it.cost || 0).toFixed(2), (Number(it.rate) || 0).toFixed(2), "Rs " + Math.round(lineAmt(it)).toLocaleString("en-IN")]);
+      head = [["#", "Product", "C·B·P", "Pcs", "MRP", "Disc %", "Rate", "Amount"]];
+      body = (d.items || []).map((it, i) => [i + 1, it.desc, `${it.c}·${it.b}·${it.p}`, linePcs(it), it.mrp,
+        (it.disc != null ? Number(it.disc) : (it.mrp ? (1 - (Number(it.rate) || 0) / it.mrp) * 100 : 0)).toFixed(2) + "%",
+        lineRate(it).toFixed(2), "Rs " + Math.round(lineAmt(it)).toLocaleString("en-IN")]);
       colStyles = { 0: { cellWidth: 9 }, 3: { halign: "right" }, 4: { halign: "right" }, 5: { halign: "right" }, 6: { halign: "right" }, 7: { halign: "right", cellWidth: 28 } };
     } else {
       head = [["#", "Product", "MRP", "Case", "Box", "Pcs", "Total Pcs"]];
@@ -937,7 +981,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
             </select>
           </label>
           <label className="wide">Party
-            <select value={editing.partyId} onChange={(e) => setEditing({ ...editing, partyId: e.target.value })} style={{ padding: "7px 9px", borderRadius: 6, border: "1px solid #d2c2a8", background: "#fffdf8" }}>
+            <select value={editing.partyId} onChange={(e) => reSuggest(e.target.value)} style={{ padding: "7px 9px", borderRadius: 6, border: "1px solid #d2c2a8", background: "#fffdf8" }}>
               <option value="">— select party —</option>
               {parties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
@@ -975,7 +1019,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
           <thead><tr>
             <th className="stick code">Code</th><th className="stick desc">Product</th>
             <th className="num">MRP</th><th>Case</th><th>Box</th><th>Pcs</th><th className="num">Tot Pcs</th>
-            {showPricing && <><th className="num">Our Cost</th><th className="num">Rate</th><th className="num">Margin/Pc</th><th className="num">Amount</th></>}
+            {showPricing && <><th className="num">Std %</th><th className="num">Actual %</th><th className="num">Excess</th><th className="num">Rate</th><th className="num">Our Cost</th><th className="num">Margin/Pc</th><th className="num">Amount</th></>}
             <th></th>
           </tr></thead>
           <tbody>
@@ -989,20 +1033,26 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
                 <td className="inp"><NumCell value={it.p} onChange={(v) => setLine(idx, "p", v)} /></td>
                 <td className="num">{linePcs(it)}</td>
                 {showPricing && <>
+                  <td className="num dim">{(it.std ?? stdDisc(it.code)).toFixed(2)}%</td>
+                  <td className="inp"><DecCell value={it.disc ?? (it.std ?? stdDisc(it.code))} suffix="%" onChange={(v) => setLine(idx, "disc", v)} /></td>
+                  <td className={"num " + (excessPc(it) > 0.001 ? "negtxt" : "dim")}>{excessPc(it) ? (excessPc(it) > 0 ? "+" : "") + excessPc(it).toFixed(2) + "%" : "—"}</td>
+                  <td className="num">{lineRate(it).toFixed(2)}</td>
                   <td className="num dim">{(it.cost || 0).toFixed(2)}</td>
-                  <td className="inp"><DecCell value={it.rate} onChange={(v) => setLine(idx, "rate", v)} /></td>
                   <td className={"num " + (marginPc(it) < 0 ? "negtxt" : "oktxt")}>{marginPc(it).toFixed(2)}</td>
                   <td className="num">{inr(lineAmt(it))}</td>
                 </>}
                 <td className="inp"><button className="unct del" onClick={() => delLine(idx)}>✕</button></td>
               </tr>
             ))}
-            {editing.items.length === 0 && <tr><td colSpan={showPricing ? 12 : 8} className="dim" style={{ padding: 14 }}>Search above to add items.{showPricing ? " Rate auto-fills from each product's WS%." : " Enter quantity per line."}</td></tr>}
+            {editing.items.length === 0 && <tr><td colSpan={showPricing ? 15 : 8} className="dim" style={{ padding: 14 }}>Search above to add items.{showPricing ? " Rate auto-fills from each product's WS%." : " Enter quantity per line."}</td></tr>}
           </tbody>
           {editing.items.length > 0 && <tfoot><tr className="trow">
             <td className="stick code">TOTAL</td><td className="stick desc">{editing.items.length} items</td>
             <td></td><td></td><td></td><td></td><td className="num">{editing.items.reduce((a, it) => a + linePcs(it), 0)}</td>
-            {showPricing && <><td></td><td></td><td></td><td className="num">{inr(docTotal(editing))}</td></>}<td></td>
+            {showPricing && <><td></td><td></td><td></td><td></td><td></td>
+              <td className={"num " + (editing.items.reduce((a, it) => a + linePcs(it) * marginPc(it), 0) < 0 ? "negtxt" : "oktxt")}>
+                {inr(editing.items.reduce((a, it) => a + linePcs(it) * marginPc(it), 0))}</td>
+              <td className="num">{inr(docTotal(editing))}</td></>}<td></td>
           </tr></tfoot>}
         </table>
       </div>
@@ -1052,7 +1102,13 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
           {LineEditor(editing.kind !== "so")}
           <div className="footbar">
             <div className="dim">
-              {editing.kind === "invoice" && `Posting records a Wholesale stock-out on ${fmtDate(editing.date)} in ${editing.warehouse}.`}
+              {editing.kind === "invoice" && (() => {
+                const pf = editing.items.reduce((a, it) => a + linePcs(it) * marginPc(it), 0);
+                const exs = editing.items.filter((it) => excessPc(it) > 0.001).length;
+                return <>Posting records a Wholesale stock-out on {fmtDate(editing.date)} in {editing.warehouse}.{" "}
+                  <b className={pf < 0 ? "negtxt" : "oktxt"}>Profit {inr(pf)}</b>
+                  {exs > 0 && <span className="negtxt"> · {exs} line(s) above standard discount</span>}</>;
+              })()}
               {editing.kind === "return" && (editing.restock
                 ? `Approving credits the party ${inr(docTotal(editing))} and adds stock back via Edit/Cancel on ${fmtDate(editing.date)} in ${editing.warehouse}.`
                 : `Approving credits the party ${inr(docTotal(editing))}. No stock change (tick "Add stock back" if goods were returned).`)}
@@ -1226,7 +1282,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
                     <tr key={i}>
                       <td>{i + 1}</td><td style={{ textAlign: "left" }}>{it.desc}</td><td>{it.mrp}</td>
                       <td>{it.c}·{it.b}·{it.p}</td><td>{linePcs(it)}</td>
-                      {sp && <><td>{(Number(it.rate) || 0).toFixed(2)}</td><td>{inr(lineAmt(it))}</td></>}
+                      {sp && <><td>{lineRate(it).toFixed(2)}</td><td>{inr(lineAmt(it))}</td></>}
                     </tr>
                   ))}
                 </tbody>
