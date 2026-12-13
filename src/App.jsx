@@ -2406,26 +2406,6 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
         </div>
       ); })()}
 
-      {!shared && (tab === "entry" || tab === "stocktake") && (
-        <div className="daybar">
-          <span className={"livepill" + (locked ? " lock" : "")} title={locked ? "This day is locked" : "This day is open for entry"}>
-            <span className="livedot" />{locked ? `Locked · ${fmtDate(date)}` : `Open · ${fmtDate(date)}`}
-          </span>
-          {isViewer
-            ? <span className="lockpill"><Ic n="eye" s={13} /> View only</span>
-            : !locked && <span className="saved">✓ auto-saved</span>}
-          <div className="spacer" />
-          {!isViewer && <>
-            {!locked && <button className="save" onClick={save} disabled={saving || prevBlocked} title="Lock this day so it can't be edited">{saving ? "Saving…" : "Save & lock day"}</button>}
-            {locked && isAdmin && <button className="ghost2" onClick={reopenDay} disabled={saving || genning}>Reopen day</button>}
-            <button className={"save" + (locked && !reported ? " pulse" : "")} onClick={generateReport}
-              disabled={!locked || genning} title={locked ? "Generate the daily PDF report" : "Save & lock the day first"}>
-              {genning ? "Generating…" : reported ? <>✓ Report generated</> : <><Ic n="file" s={14} /> Generate report</>}
-            </button>
-          </>}
-        </div>
-      )}
-
       <div className="credit">An app by Jain Ankit and Co, Chartered Accountants</div>
       </div>
       </div>
@@ -4705,6 +4685,26 @@ export default function App() {
             </table>
           </div>
 
+        </div>
+      )}
+
+      {!shared && (tab === "entry" || tab === "stocktake") && (
+        <div className="daybar">
+          <span className={"livepill" + (locked ? " lock" : "")} title={locked ? "This day is locked" : "This day is open for entry"}>
+            <span className="livedot" />{locked ? `Locked · ${fmtDate(date)}` : `Open · ${fmtDate(date)}`}
+          </span>
+          {isViewer
+            ? <span className="lockpill"><Ic n="eye" s={13} /> View only</span>
+            : !locked && <span className="saved">✓ auto-saved</span>}
+          <div className="spacer" />
+          {!isViewer && <>
+            {!locked && <button className="save" onClick={save} disabled={saving || prevBlocked} title="Lock this day so it can't be edited">{saving ? "Saving…" : "Save & lock day"}</button>}
+            {locked && isAdmin && <button className="ghost2" onClick={reopenDay} disabled={saving || genning}>Reopen day</button>}
+            <button className={"save" + (locked && !reported ? " pulse" : "")} onClick={generateReport}
+              disabled={!locked || genning} title={locked ? "Generate the daily PDF report" : "Save & lock the day first"}>
+              {genning ? "Generating…" : reported ? <>✓ Report generated</> : <><Ic n="file" s={14} /> Generate report</>}
+            </button>
+          </>}
         </div>
       )}
 
