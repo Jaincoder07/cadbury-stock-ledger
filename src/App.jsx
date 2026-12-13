@@ -709,11 +709,12 @@ function NumCell({ value, onChange, onTriple, accent, disabled }) {
 }
 
 // ---------- change password (self-contained button + dialog) ----------
-function PasswordButton({ email, className = "ghost", label = "🔑 Password" }) {
+function PasswordButton({ email, className = "ghost", label = "Password", hideTrigger = false, openSignal = 0, onClosed }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => { if (openSignal) setOpen(true); }, [openSignal]);
   const [cur, setCur] = useState(""); const [p1, setP1] = useState(""); const [p2, setP2] = useState("");
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [ok, setOk] = useState(false);
-  const close = () => { setOpen(false); setCur(""); setP1(""); setP2(""); setErr(""); setOk(false); };
+  const close = () => { setOpen(false); setCur(""); setP1(""); setP2(""); setErr(""); setOk(false); onClosed?.(); };
   const submit = async (e) => {
     e.preventDefault(); setErr("");
     if (p1.length < 6) return setErr("New password must be at least 6 characters.");
@@ -729,11 +730,11 @@ function PasswordButton({ email, className = "ghost", label = "🔑 Password" })
   };
   return (
     <>
-      <button className={className} onClick={() => setOpen(true)} title="Change your password">{label}</button>
+      {!hideTrigger && <button className={className} onClick={() => setOpen(true)} title="Change your password">{label}</button>}
       {open && (
         <div className="ovl" style={{ alignItems: "center" }} onClick={close}>
           <form className="loginbox" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
-            <div className="title" style={{ textAlign: "center", color: "#2a2018", fontSize: 16 }}>CHANGE PASSWORD</div>
+            <div className="title" style={{ textAlign: "center", fontSize: 16 }}>Change password</div>
             <div className="sub" style={{ textAlign: "center", color: "#6b5a45", marginBottom: 10 }}>{email}</div>
             {ok ? (
               <>
@@ -1254,7 +1255,9 @@ function Donut({ parts, size = 118 }) {
 }
 
 // ---------- icon rail: modules + sign-out ----------
-function Rail({ items, onSignOut, email }) {
+function Rail({ items, onSignOut, email, role }) {
+  const [menu, setMenu] = useState(false);
+  const [pwSignal, setPwSignal] = useState(0);
   return (
     <div className="rail">
       <div className="raillogo" aria-label="Anchor"><Ic n="anchor" s={17} /></div>
@@ -1266,10 +1269,31 @@ function Rail({ items, onSignOut, email }) {
         </button>
       ))}
       <div className="rspacer" />
-      <button className="ric" onClick={onSignOut} aria-label="Sign out" type="button">
-        <Ic n="power" s={16} /><span className="rtip">Sign out · {email}</span>
-      </button>
-      <div className="rav" title={email}>{(email || "?").slice(0, 2).toUpperCase()}</div>
+      <div style={{ position: "relative" }}>
+        <button className={"rav" + (menu ? " on" : "")} onClick={() => setMenu((v) => !v)} title={email} type="button">
+          {(email || "?").slice(0, 2).toUpperCase()}
+        </button>
+        {menu && <>
+          <div className="hfback" onClick={() => setMenu(false)} />
+          <div className="profpop">
+            <div className="profhead">
+              <div className="profav">{(email || "?").slice(0, 2).toUpperCase()}</div>
+              <div style={{ minWidth: 0 }}>
+                <div className="profname">{(email || "").split("@")[0]}</div>
+                <div className="profmail">{email}</div>
+                {role && <div className="profrole">{role}</div>}
+              </div>
+            </div>
+            <button className="profitem" onClick={() => { setMenu(false); setPwSignal((n2) => n2 + 1); }}>
+              <Ic n="lock" s={14} /> Change password
+            </button>
+            <button className="profitem danger" onClick={() => { setMenu(false); onSignOut(); }}>
+              <Ic n="power" s={14} /> Sign out
+            </button>
+          </div>
+        </>}
+      </div>
+      <PasswordButton email={email} hideTrigger openSignal={pwSignal} />
     </div>
   );
 }
@@ -1915,22 +1939,25 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
       <ToastHost /><ConfirmHost />
       <Palette open={palOpen} onClose={() => setPalOpen(false)} groups={paletteGroups} />
       <div className="shell">
-      <Rail items={railItems} onSignOut={signOut} email={myEmail} />
+      <Rail items={railItems} onSignOut={signOut} email={myEmail} role={isAdmin ? "admin" : "user"} />
       <div className="main">
       {dbErr && <div className="dberr"><Ic n="warn" s={14} /> {dbErr}</div>}
-      <div className="topbar">
-        <div className="title">{editing ? (editing.kind === "so" ? "Sales order" : editing.kind === "return" ? "Credit note" : "Invoice") : (VIEW_TITLES[view] || "Wholesale")}</div>
-        <div className="controls">
-          <select className="whsel" value={wh} onChange={(e) => setWh(e.target.value)} title="Warehouse">{allowedWh.map((w) => <option key={w}>{w}</option>)}</select>
+      <div className="brandband">
+        <div className="bb-left">
+          <div className="bb-name">Anchor</div>
+          <div className="bb-sub">Kwality Ventures · Wholesale invoicing</div>
         </div>
         <div className="spacer" />
-        <div className="controls">
-          <button className="palhintbtn" onClick={() => setPalOpen(true)} title="Search anything">
-            <Ic n="search" s={14} /> Search<span className="palkbd">{isMac ? "⌘K" : "Ctrl K"}</span>
-          </button>
-          <SyncPill />
-          <PasswordButton email={myEmail} />
-        </div>
+        <button className="palhintbtn" onClick={() => setPalOpen(true)} title="Search anything">
+          <Ic n="search" s={14} /> Search<span className="palkbd">{isMac ? "⌘K" : "Ctrl K"}</span>
+        </button>
+        <SyncPill />
+      </div>
+
+      <div className="topbar">
+        <div className="title">{editing ? (editing.kind === "so" ? "Sales order" : editing.kind === "return" ? "Credit note" : "Invoice") : (VIEW_TITLES[view] || "Wholesale")}</div>
+        <select className="whsel" value={wh} onChange={(e) => setWh(e.target.value)} title="Warehouse">{allowedWh.map((w) => <option key={w}>{w}</option>)}</select>
+        <div className="spacer" />
       </div>
 
       {!editing && (
@@ -3695,7 +3722,7 @@ export default function App() {
       <ToastHost /><ConfirmHost />
       <Palette open={palOpen} onClose={() => setPalOpen(false)} groups={paletteGroups} />
       <div className="shell">
-      <Rail items={railItems} onSignOut={signOut} email={myEmail} />
+      <Rail items={railItems} onSignOut={signOut} email={myEmail} role={profile?.role} />
       <div className="main">
 
       {dbError && (
@@ -3705,18 +3732,36 @@ export default function App() {
         </div>
       )}
 
+      {/* ===== fixed brand band ===== */}
+      <div className="brandband">
+        <div className="bb-left">
+          <div className="bb-name">Anchor</div>
+          <div className="bb-sub">Kwality Ventures · Mondelez Distribution</div>
+        </div>
+        <div className="spacer" />
+        <button className="palhintbtn" onClick={() => setPalOpen(true)} title="Search anything">
+          <Ic n="search" s={14} /> Search<span className="palkbd">{isMac ? "⌘K" : "Ctrl K"}</span>
+        </button>
+        <SyncPill />
+        <Notifications items={notifications} />
+      </div>
+
       {/* ===== context bar ===== */}
       <div className="topbar">
         <div className="title">{TAB_TITLES[tab] || "Anchor"}</div>
+        <select className="whsel" value={wh} title="Warehouse"
+          onChange={(e) => { setWh(e.target.value); try { localStorage.setItem("cad:lastwh", e.target.value); } catch { /* ignore */ } e.target.blur(); }}
+          onKeyDown={(e) => { if (e.altKey || e.metaKey || e.ctrlKey) e.preventDefault(); }}>
+          {allowedWh.map((w) => <option key={w}>{w}</option>)}
+        </select>
+        {(tab === "entry" || tab === "stocktake" || tab === "report") && (
+          <span className={"livepill" + (locked ? " lock" : "")} title={locked ? "This day is locked" : "This day is open for entry"}>
+            <span className="livedot" />{locked ? "Day locked" : "Day open"}
+          </span>
+        )}
+        <div className="spacer" />
         <div className="controls">
-          <select className="whsel" value={wh} title="Warehouse"
-            onChange={(e) => { setWh(e.target.value); try { localStorage.setItem("cad:lastwh", e.target.value); } catch { /* ignore */ } e.target.blur(); }}
-            onKeyDown={(e) => { if (e.altKey || e.metaKey || e.ctrlKey) e.preventDefault(); }}>
-            {allowedWh.map((w) => <option key={w}>{w}</option>)}
-          </select>
-          {isAdmin && <button className="ghost icon" onClick={addWarehouse} title="Add warehouse"><Ic n="plus" s={14} /></button>}
-          {isAdmin && <button className="ghost icon" onClick={renameWarehouse} disabled={renaming} title="Rename this warehouse">{renaming ? "…" : <Ic n="pencil" s={14} />}</button>}
-          <span className="sep" />
+          {date !== todayStr() && <button className="ghost" onClick={() => setDate(todayStr())}>Today</button>}
           <button className="ghost icon" onClick={() => setDate(addDays(date, -1))} title="Previous day">‹</button>
           <label className="datechip" title="Pick a date"
             onClick={() => { try { dateRef.current.showPicker(); } catch { dateRef.current.focus(); } }}>
@@ -3724,21 +3769,6 @@ export default function App() {
             <input ref={dateRef} type="date" value={date} onChange={(e) => setDate(e.target.value)} className="dateinput" tabIndex={-1} />
           </label>
           <button className="ghost icon" onClick={() => setDate(addDays(date, +1))} title="Next day">›</button>
-          {date !== todayStr() && <button className="ghost" onClick={() => setDate(todayStr())}>Today</button>}
-          {(tab === "entry" || tab === "stocktake" || tab === "report") && (
-            <span className={"livepill" + (locked ? " lock" : "")} title={locked ? "This day is locked" : "This day is open for entry"}>
-              <span className="livedot" />{locked ? "Day locked" : "Day open"}
-            </span>
-          )}
-        </div>
-        <div className="spacer" />
-        <div className="controls">
-          <button className="palhintbtn" onClick={() => setPalOpen(true)} title="Search anything">
-            <Ic n="search" s={14} /> Search<span className="palkbd">{isMac ? "⌘K" : "Ctrl K"}</span>
-          </button>
-          <SyncPill />
-          <Notifications items={notifications} />
-          <PasswordButton email={myEmail} />
         </div>
       </div>
 
@@ -4404,6 +4434,22 @@ export default function App() {
       {/* ===== configuration ===== */}
       {!shared && tab === "config" && (
         <>
+          {isAdmin && (
+            <div className="whbar">
+              <div className="whbar-l">
+                <Ic n="box" s={15} />
+                <div>
+                  <div className="whbar-n">{wh}</div>
+                  <div className="whbar-s">{(products || []).length} products · {allowedWh.length} warehouse{allowedWh.length > 1 ? "s" : ""} in total</div>
+                </div>
+              </div>
+              <div className="spacer" />
+              <button className="ghost2" onClick={renameWarehouse} disabled={renaming}>
+                {renaming ? "Renaming…" : <><Ic n="pencil" s={13} /> Rename this warehouse</>}
+              </button>
+              <button className="ghost2" onClick={addWarehouse}><Ic n="plus" s={13} /> Add warehouse</button>
+            </div>
+          )}
           <div className="toolbar">
             <input className="search" placeholder="Search product or code…" value={query} onChange={(e) => setQuery(e.target.value)} />
             <label className="zt" title="Our fixed wholesaler margin, applied on the retail rate. RD = Retail ÷ (1 + this)">
@@ -4712,7 +4758,18 @@ const CSS = `
 .ric .rtip{position:absolute;left:calc(100% + 8px);top:50%;transform:translateY(-50%);background:var(--ink);color:#fff;font-size:11.5px;padding:4px 9px;border-radius:var(--r-xs);white-space:nowrap;opacity:0;pointer-events:none;transition:opacity var(--t);z-index:90;font-family:var(--fs)}
 .ric:hover .rtip{opacity:1}
 .rspacer{flex:1}
-.rav{width:28px;height:28px;border-radius:50%;background:var(--surf-3);color:var(--ink-2);display:grid;place-items:center;font-size:10.5px;font-weight:600;border:none}
+.rav{width:28px;height:28px;border-radius:50%;background:var(--surf-3);color:var(--ink-2);display:grid;place-items:center;font-size:10.5px;font-weight:600;border:1px solid transparent}
+.rav:hover,.rav.on{border-color:var(--acc);color:var(--acc);background:var(--acc-bg)}
+.profpop{position:absolute;bottom:0;left:calc(100% + 8px);z-index:70;background:var(--surf);border:1px solid var(--line-2);border-radius:var(--r);box-shadow:var(--sh-lg);width:232px;padding:5px;text-align:left}
+.profhead{display:flex;gap:10px;align-items:center;padding:9px 9px 11px;border-bottom:1px solid var(--line-3);margin-bottom:5px}
+.profav{width:32px;height:32px;border-radius:50%;background:var(--acc);color:#fff;display:grid;place-items:center;font-size:11.5px;font-weight:600;flex:none}
+.profname{font-size:13px;font-weight:600}
+.profmail{font-size:11px;color:var(--ink-4);overflow:hidden;text-overflow:ellipsis}
+.profrole{font-size:10.5px;color:var(--acc);background:var(--acc-bg);border-radius:999px;padding:1px 7px;display:inline-block;margin-top:3px;text-transform:capitalize}
+.profitem{display:flex;align-items:center;gap:9px;width:100%;background:none;border:none;border-radius:var(--r-sm);padding:8px 9px;font-size:12.5px;color:var(--ink);text-align:left}
+.profitem:hover{background:var(--surf-3)}
+.profitem.danger{color:var(--bad)}
+.profitem.danger:hover{background:var(--bad-bg)}
 .main{display:flex;flex-direction:column;min-width:0;overflow-x:hidden}
 
 /* ================= context bar ================= */
@@ -4747,6 +4804,12 @@ const CSS = `
 .unsaved{color:var(--bad);font-size:11.5px}
 .lockpill{color:var(--warn);background:var(--warn-bg);font-size:11.5px;font-weight:500;padding:4px 10px;border-radius:999px;display:inline-flex;align-items:center;gap:5px}
 
+.brandband{display:flex;align-items:center;gap:10px;padding:9px 16px;background:var(--surf);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:30}
+.bb-left{min-width:0}
+.bb-name{font-size:15px;font-weight:600;letter-spacing:-.2px;line-height:1.15}
+.bb-sub{font-size:11px;color:var(--ink-4);line-height:1.3}
+.topbar{position:sticky;top:46px;z-index:29}
+.tabs{position:sticky;top:91px;z-index:28}
 /* ================= sub tabs ================= */
 .tabs{display:flex;align-items:center;gap:3px;padding:0 14px;background:var(--surf);border-bottom:1px solid var(--line-2);overflow-x:auto}
 .tab{background:none;border:none;font-size:13px;font-weight:500;color:var(--ink-2);padding:11px 12px 10px;border-bottom:2.5px solid transparent;margin-bottom:-1px;white-space:nowrap;border-radius:var(--r-sm) var(--r-sm) 0 0}
@@ -4766,6 +4829,10 @@ const CSS = `
 .tag{font-size:10.5px;background:var(--surf-3);color:var(--ink-3);border-radius:var(--r-xs);padding:2px 7px;font-weight:500}
 .tag.acc{background:var(--acc-bg);color:var(--acc)}
 
+.whbar{display:flex;align-items:center;gap:10px;margin:10px 12px 0;padding:11px 14px;background:var(--surf);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh-xs)}
+.whbar-l{display:flex;align-items:center;gap:11px;color:var(--ink-3);min-width:0}
+.whbar-n{font-size:13.5px;font-weight:600;color:var(--ink)}
+.whbar-s{font-size:11.5px;color:var(--ink-4)}
 /* ================= panels ================= */
 .panel,.gridwrap,.addpanel,.rcard,.ecard{background:var(--surf);border:1px solid var(--line);border-radius:var(--r)}
 .panelhead{display:flex;align-items:center;gap:8px;padding:9px 13px;border-bottom:1px solid var(--head-line);background:var(--head);font-size:12.5px;font-weight:600;color:var(--ink)}
