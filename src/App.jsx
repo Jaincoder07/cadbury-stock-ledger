@@ -1040,25 +1040,57 @@ function SharedReport({ wh, date, snap, onClose }) {
 }
 
 // ---------- notification bell ----------
+// read state lives on the device; an id encodes the condition, so a changed
+// condition (3 negatives becoming 5) counts as a new notification
+const READ_KEY = "cad:notes:read";
+const loadRead = () => { try { return new Set(JSON.parse(localStorage.getItem(READ_KEY) || "[]")); } catch { return new Set(); } };
+const saveRead = (set) => { try { localStorage.setItem(READ_KEY, JSON.stringify([...set].slice(-300))); } catch { /* ignore */ } };
+
 function Notifications({ items }) {
   const [open, setOpen] = useState(false);
-  const n = items.length;
+  const [read, setRead] = useState(loadRead);
+  const unread = items.filter((it) => !read.has(it.id));
+  const n = unread.length;
+
+  const markRead = (ids) => setRead((prev) => {
+    const next = new Set(prev);
+    ids.forEach((id) => next.add(id));
+    saveRead(next);
+    return next;
+  });
+
   return (
     <div style={{ position: "relative" }}>
-      <button className="ghost icon" onClick={() => setOpen((v) => !v)} title="Notifications" style={{ position: "relative" }}>
+      <button className={"ghost icon" + (n > 0 ? " hasnotes" : "")} onClick={() => setOpen((v) => !v)}
+        title={n ? `${n} unread notification${n > 1 ? "s" : ""}` : "Notifications"} style={{ position: "relative" }}>
         <Ic n="bell" s={15} />
         {n > 0 && <span className="notedot">{n > 9 ? "9+" : n}</span>}
       </button>
       {open && <>
         <div className="hfback" onClick={() => setOpen(false)} />
         <div className="notepop">
-          <div className="panelhead">Notifications {n > 0 && <span className="tag">{n}</span>}</div>
-          {n === 0 && <div className="emptyrail">Nothing needs you right now.</div>}
-          {items.map((it, i) => (
-            <button key={i} className="alert" onClick={() => { it.run?.(); setOpen(false); }}>
-              <span className="ab" style={{ background: it.tone === "bad" ? "#b3261e" : it.tone === "warn" ? "#e0a21a" : "#157a4e" }} />
-              <span><b>{it.title}</b><span className="as" style={{ display: "block" }}>{it.body}</span></span>
-            </button>
+          <div className="panelhead">
+            Notifications {n > 0 && <span className="tag">{n}</span>}
+            <span style={{ flex: 1 }} />
+            {n > 0 && (
+              <button className="unct" onClick={() => markRead(unread.map((x) => x.id))}>
+                <Ic n="check" s={12} /> Mark all read
+              </button>
+            )}
+          </div>
+          {n === 0 && (
+            <div className="emptyrail">
+              {items.length === 0 ? "Nothing needs you right now." : "All caught up — nothing unread."}
+            </div>
+          )}
+          {unread.map((it) => (
+            <div key={it.id} className="noterow">
+              <button className="alert" onClick={() => { markRead([it.id]); it.run?.(); setOpen(false); }}>
+                <span className="ab" style={{ background: it.tone === "bad" ? "#b3261e" : it.tone === "warn" ? "#e0a21a" : "#157a4e" }} />
+                <span><b>{it.title}</b><span className="as" style={{ display: "block" }}>{it.body}</span></span>
+              </button>
+              <button className="notex" title="Mark as read" onClick={() => markRead([it.id])}>✕</button>
+            </div>
           ))}
         </div>
       </>}
@@ -3080,13 +3112,13 @@ export default function App() {
   // ---- notifications (bell in the top bar) ----
   const notifications = useMemo(() => {
     const out = [];
-    if (prevBlocked) out.push({ tone: "bad", title: `Report missing for ${fmtDate(prevDate)}`, body: `${wh} can't move on until that day's report is generated.`, run: () => setDate(prevDate) });
-    if (locked && !reported) out.push({ tone: "warn", title: `${fmtDate(date)} is locked but has no report`, body: "Generate it to close the day properly.", run: () => setTab("report") });
+    if (prevBlocked) out.push({ id: `noreport:${wh}:${prevDate}`, tone: "bad", title: `Report missing for ${fmtDate(prevDate)}`, body: `${wh} can't move on until that day's report is generated.`, run: () => setDate(prevDate) });
+    if (locked && !reported) out.push({ id: `locked-noreport:${wh}:${date}`, tone: "warn", title: `${fmtDate(date)} is locked but has no report`, body: "Generate it to close the day properly.", run: () => setTab("report") });
     const neg = (products || []).filter((p) => closingPcs(p.code) < 0).length;
-    if (neg) out.push({ tone: "bad", title: `${neg} item${neg > 1 ? "s" : ""} closing negative`, body: `In ${wh} on ${fmtDate(date)}.`, run: () => { setTab("entry"); setOnlyNeg(true); setShowZero(true); } });
+    if (neg) out.push({ id: `neg:${wh}:${date}:${neg}`, tone: "bad", title: `${neg} item${neg > 1 ? "s" : ""} closing negative`, body: `In ${wh} on ${fmtDate(date)}.`, run: () => { setTab("entry"); setOnlyNeg(true); setShowZero(true); } });
     const diffs = (products || []).filter((p) => { const ct = counts[p.code]; if (!ct) return false; return toPcs(ct.c, ct.b, ct.p, p.pcsCase, p.pcsOuter) !== closingPcs(p.code); }).length;
-    if (diffs) out.push({ tone: "warn", title: `${diffs} count difference${diffs > 1 ? "s" : ""}`, body: "Physical count doesn't match the system.", run: () => setTab("stocktake") });
-    if (isAdmin && reported && locked) out.push({ tone: "ok", title: `${fmtDate(date)} closed`, body: `Closing value ${inr(totals.closeCost)} · ${(products || []).length} products.`, run: () => setTab("report") });
+    if (diffs) out.push({ id: `diff:${wh}:${date}:${diffs}`, tone: "warn", title: `${diffs} count difference${diffs > 1 ? "s" : ""}`, body: "Physical count doesn't match the system.", run: () => setTab("stocktake") });
+    if (isAdmin && reported && locked) out.push({ id: `closed:${wh}:${date}`, tone: "ok", title: `${fmtDate(date)} closed`, body: `Closing value ${inr(totals.closeCost)} · ${(products || []).length} products.`, run: () => setTab("report") });
     return out;
   }, [prevBlocked, prevDate, locked, reported, products, closingPcs, counts, wh, date, isAdmin, totals]);
 
@@ -4915,6 +4947,13 @@ td.zclose{font-weight:600;color:#0f5c3c}
 .lineflag{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:600;color:var(--bad);white-space:nowrap}
 .lineflag.warn{color:var(--warn)}
 
+.noterow{display:flex;align-items:stretch;border-bottom:1px solid #f4f5f8}
+.noterow:last-child{border-bottom:none}
+.noterow .alert{border-bottom:none;flex:1}
+.notex{background:none;border:none;color:var(--ink-4);font-size:11px;padding:0 10px;flex:none}
+.notex:hover{color:var(--ink);background:var(--surf-3)}
+.ghost.hasnotes{border-color:var(--bad-line)}
+.notepop .panelhead{display:flex;align-items:center;gap:8px}
 .notedot{position:absolute;top:-5px;right:-5px;background:var(--bad);color:#fff;font-size:9.5px;font-weight:600;min-width:15px;height:15px;border-radius:999px;display:grid;place-items:center;padding:0 3px;border:1.5px solid var(--surf)}
 .notepop{position:absolute;top:calc(100% + 6px);right:0;z-index:60;background:var(--surf);border:1px solid var(--line-2);border-radius:var(--r);box-shadow:var(--sh-lg);width:320px;overflow:hidden}
 
