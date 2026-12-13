@@ -1008,6 +1008,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
   const [partyForm, setPartyForm] = useState(null);
   const [company, setCompany] = useState(COMPANY_DEFAULT);
   const [palOpen, setPalOpen] = usePalette();
+  const [onlyNeg, setOnlyNeg] = useState(false);   // guardrail filter: only rows closing negative
   const [impact, setImpact] = useState(null);      // stock position after posting {warehouse,date,rows}
   const [impactBusy, setImpactBusy] = useState(false);
   const [coForm, setCoForm] = useState(null);
@@ -1152,6 +1153,38 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
   };
   const snapItems = (items) => items.map((it) => ({ code: it.code, c: it.c, b: it.b, p: it.p }));
 
+  // stock on hand for the document's warehouse and date, excluding what this document itself already posted
+  const [avail, setAvail] = useState(null);     // { code: pcs } | null while loading
+  useEffect(() => {
+    let alive = true;
+    const doc = editing;
+    if (!doc || !doc.warehouse || !doc.date || doc.kind === "return") { setAvail(null); return; }
+    (async () => {
+      try {
+        const [openAll, mv] = await Promise.all([
+          resolveOpening(doc.warehouse, doc.date, products || []),
+          kvGet(mvKey(doc.warehouse, doc.date)),
+        ]);
+        if (!alive) return;
+        const own = {};
+        (doc.posted?.items || []).forEach((it) => { own[it.code] = { c: it.c, b: it.b, p: it.p }; });
+        const map = {};
+        (products || []).forEach((pr) => {
+          const op = asCBP((openAll || {})[pr.code], pr);
+          const row = { ...((mv || {})[pr.code] || {}) };
+          // take our own posting back out, so editing a posted invoice doesn't double-count it
+          if (own[pr.code] && row.whole) {
+            row.whole = { c: (row.whole.c || 0) - own[pr.code].c, b: (row.whole.b || 0) - own[pr.code].b, p: (row.whole.p || 0) - own[pr.code].p };
+          }
+          map[pr.code] = cbpPcs(borrow(computeClosing(op, row), pr), pr);
+        });
+        setAvail(map);
+      } catch { if (alive) setAvail(null); }
+    })();
+    return () => { alive = false; };
+  }, [editing?.id, editing?.warehouse, editing?.date, editing?.posted?.at, products]);
+  const shortBy = (it) => (avail && avail[it.code] != null ? linePcs(it) - avail[it.code] : 0);
+
   // live stock position (same numbers as the Stock Report) for the items on a posted document
   const loadImpact = async (doc) => {
     if (!doc || !doc.warehouse || !(doc.items || []).length) { setImpact(null); return; }
@@ -1181,6 +1214,12 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
   // ---- invoice actions ----
   const saveDraftInvoice = async (inv) => { const list = invoices.slice(); const i = list.findIndex((x) => x.id === inv.id); if (i >= 0) list[i] = inv; else list.push(inv); await saveInvoices(list); };
   const postInvoice = async (inv) => {
+    const short = (inv.items || []).filter((it) => shortBy(it) > 0);
+    if (short.length && !(await confirmAsync({
+      title: "Post more than you have?",
+      body: `${short.length} line(s) bill more than ${inv.warehouse} holds on ${fmtDate(inv.date)} — ${short.slice(0, 3).map((it) => `${it.desc} short ${shortBy(it)} pcs`).join(", ")}${short.length > 3 ? "…" : ""}. Posting will leave stock negative.`,
+      confirmLabel: "Post anyway", tone: "bad",
+    }))) return;
     setBusy(true);
     try {
       const locked = await kvGet(lockKey(inv.warehouse, inv.date));
@@ -1542,10 +1581,17 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
             <th></th>
           </tr></thead>
           <tbody>
-            {editing.items.map((it, idx) => (
-              <tr key={idx}>
+            {editing.items.map((it, idx) => {
+              const short = editing.kind === "return" ? 0 : shortBy(it);
+              const below = showPricing && marginPc(it) < 0;
+              return (
+              <tr key={idx} className={short > 0 ? "rneg" : below ? "rexc" : ""}>
                 <td className="stick code mono">{it.code}</td>
-                <td className="stick desc">{it.desc}</td>
+                <td className="stick desc">
+                  {it.desc}
+                  {short > 0 && <div className="lineflag"><Ic n="warn" s={11} /> only {avail[it.code]} pcs in {editing.warehouse} — short {short}</div>}
+                  {short <= 0 && below && <div className="lineflag warn">selling {Math.abs(marginPc(it)).toFixed(2)}/pc below cost</div>}
+                </td>
                 <td className="num dim">{it.mrp}</td>
                 <td className="inp"><NumCell value={it.c} onChange={(v) => setLine(idx, "c", v)} onTriple={(t) => setLineTriple(idx, t)} /></td>
                 <td className="inp"><NumCell value={it.b} onChange={(v) => setLine(idx, "b", v)} /></td>
@@ -1562,7 +1608,7 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
                 </>}
                 <td className="inp"><button className="unct del" onClick={() => delLine(idx)}>✕</button></td>
               </tr>
-            ))}
+            ); })}
             {editing.items.length === 0 && <tr><td colSpan={showPricing ? 15 : 8} className="dim" style={{ padding: 14 }}>Search above to add items.{showPricing ? " Rate auto-fills from each product's WS%." : " Enter quantity per line."}</td></tr>}
           </tbody>
           {editing.items.length > 0 && <tfoot><tr className="trow">
@@ -1630,9 +1676,11 @@ function InvoicingModule({ wh, allowedWh, setWh, products, config, myEmail, isAd
               {editing.kind === "invoice" && (() => {
                 const pf = editing.items.reduce((a, it) => a + linePcs(it) * marginPc(it), 0);
                 const exs = editing.items.filter((it) => excessPc(it) > 0.001).length;
+                const sh = editing.items.filter((it) => shortBy(it) > 0).length;
                 return <>Posting records a Wholesale stock-out on {fmtDate(editing.date)} in {editing.warehouse}.{" "}
                   <b className={pf < 0 ? "negtxt" : "oktxt"}>Profit {inr(pf)}</b>
-                  {exs > 0 && <span className="negtxt"> · {exs} line(s) above standard discount</span>}</>;
+                  {exs > 0 && <span className="negtxt"> · {exs} line(s) above standard discount</span>}
+                  {sh > 0 && <span className="guard bad" style={{ marginLeft: 8 }}><Ic n="warn" s={12} /> {sh} line(s) exceed stock on hand</span>}</>;
               })()}
               {editing.kind === "return" && (editing.restock
                 ? `Approving credits the party ${inr(docTotal(editing))} and adds stock back via Edit/Cancel on ${fmtDate(editing.date)} in ${editing.warehouse}.`
@@ -2729,9 +2777,10 @@ export default function App() {
         const o = opening[p.code] || ZERO;
         if (!hasMv && !o.c && !o.b && !o.p) return false;
       }
+      if (onlyNeg && closingPcs(p.code) >= 0) return false;
       return true;
     });
-  }, [products, deferredQuery, showZero, moves, opening, tab, mrpSel]);
+  }, [products, deferredQuery, showZero, moves, opening, tab, mrpSel, onlyNeg, closingPcs]);
 
   // ---- day totals ----
   const totals = useMemo(() => {
@@ -3717,6 +3766,17 @@ export default function App() {
               <input type="checkbox" checked={showZero} onChange={(e) => setShowZero(e.target.checked)} />
               show all
             </label>
+            {(() => {
+              const bad = (products || []).filter((p) => closingPcs(p.code) < 0);
+              if (!bad.length) return null;
+              return (
+                <button className={"guard bad" + (onlyNeg ? " on" : "")} title="Show only the lines that close negative"
+                  onClick={() => { setOnlyNeg((v) => !v); setShowZero(true); }}>
+                  <Ic n="warn" s={13} /> {bad.length} {bad.length === 1 ? "item closes" : "items close"} negative
+                  {onlyNeg && <span className="gx">· showing only these</span>}
+                </button>
+              );
+            })()}
           </div>
 
           <div className="hint">
@@ -4433,6 +4493,15 @@ const CSS = `
 .modname{font-weight:600;color:var(--ink);font-size:15px}
 .modsub{font-size:12px;color:var(--ink-3);margin-top:6px;line-height:1.5}
 .credit{text-align:center;font-size:11px;color:var(--ink-4);padding:16px}
+
+.guard{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:4px 11px;font-size:11.5px;font-weight:500;border:1px solid}
+.guard.bad{background:var(--bad-bg);color:var(--bad);border-color:var(--bad-line)}
+.guard.bad:hover{background:#fbe2dd}
+.guard.bad.on{background:var(--bad);color:#fff;border-color:var(--bad)}
+.guard.warn{background:var(--warn-bg);color:var(--warn);border-color:var(--warn-line)}
+.gx{opacity:.8;font-weight:400}
+.lineflag{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:600;color:var(--bad);white-space:nowrap}
+.lineflag.warn{color:var(--warn)}
 
 /* ================= command palette ================= */
 .palovl{align-items:flex-start;padding-top:12vh}
