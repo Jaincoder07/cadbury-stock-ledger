@@ -179,6 +179,61 @@ const WS_ADMINS = String(import.meta.env.VITE_WHOLESALE_ADMINS || "ankit.jain@ja
 // storage lives in Supabase (src/storage.js) — shared across all devices/users.
 
 // ---------- tiny decimal cell (for config: margins, GST %) ----------
+// ---------- Excel-style formulas in a cell: "=12+8", "=3*24", "=(2+1)*12" ----------
+// Hand-written shunting-yard rather than eval(): the input is typed by a user, and
+// eval would also be blocked under a strict Content-Security-Policy.
+function evalFormula(text) {
+  const src = String(text).trim().replace(/^=/, "").replace(/\s+/g, "");
+  if (!src) return null;
+  if (!/^[0-9+\-*/().]+$/.test(src)) return null;      // digits and operators only
+  let i = 0;
+  const peek = () => src[i];
+  const expect = (c) => { if (src[i] === c) { i++; return true; } return false; };
+
+  // number | ( expr ) | unary minus
+  function factor() {
+    if (expect("-")) { const v = factor(); return v === null ? null : -v; }
+    if (expect("+")) return factor();
+    if (expect("(")) {
+      const v = expr();
+      if (v === null || !expect(")")) return null;
+      return v;
+    }
+    const start = i;
+    while (i < src.length && /[0-9.]/.test(src[i])) i++;
+    if (i === start) return null;
+    const n = parseFloat(src.slice(start, i));
+    return isNaN(n) ? null : n;
+  }
+  function term() {
+    let v = factor();
+    if (v === null) return null;
+    while (peek() === "*" || peek() === "/") {
+      const op = src[i++];
+      const r = factor();
+      if (r === null) return null;
+      if (op === "/" && r === 0) return null;
+      v = op === "*" ? v * r : v / r;
+    }
+    return v;
+  }
+  function expr() {
+    let v = term();
+    if (v === null) return null;
+    while (peek() === "+" || peek() === "-") {
+      const op = src[i++];
+      const r = term();
+      if (r === null) return null;
+      v = op === "+" ? v + r : v - r;
+    }
+    return v;
+  }
+  const out = expr();
+  if (out === null || i !== src.length || !isFinite(out)) return null;
+  return out;
+}
+const isFormula = (t) => /^=/.test(String(t).trim());
+
 function DecCell({ value, onChange, suffix }) {
   const [v, setV] = useState(value == null ? "" : String(value));
   useEffect(() => { setV(value == null ? "" : String(value)); }, [value]);
@@ -188,11 +243,14 @@ function DecCell({ value, onChange, suffix }) {
         className="ncell dcell"
         inputMode="decimal"
         value={v}
-        onChange={(e) => setV(e.target.value.replace(/[^0-9.]/g, ""))}
+        title="Type = to calculate, e.g. =12+8"
+        onChange={(e) => setV(e.target.value.replace(/[^0-9.=+\-*/()]/g, ""))}
         onBlur={() => {
-          const n = parseFloat(v);
-          if (isNaN(n)) { setV(value == null ? "" : String(value)); return; }
-          onChange(n);
+          const n = isFormula(v) ? evalFormula(v) : parseFloat(v);
+          if (n === null || isNaN(n)) { setV(value == null ? "" : String(value)); return; }
+          const r = Math.round(n * 100) / 100;
+          setV(String(r));
+          onChange(r);
         }}
         onKeyDown={(e) => { if (e.key === "Enter") e.target.blur(); }}
       />
@@ -653,6 +711,15 @@ function NumCell({ value, onChange, onTriple, accent, disabled }) {
   const [v, setV] = useState(value === 0 || value == null ? "" : String(value));
   useEffect(() => { setV(value === 0 || value == null ? "" : String(value)); }, [value]);
   const commit = (raw) => {
+    // "=12+8" is arithmetic for this one cell and takes precedence over "2c3b"
+    if (isFormula(raw)) {
+      const n = evalFormula(raw);
+      if (n === null) { setV(value === 0 || value == null ? "" : String(value)); return false; }
+      const r = Math.round(n);
+      onChange(r);
+      setV(r === 0 ? "" : String(r));
+      return false;
+    }
     const t = parseCBP(raw);
     if (t && onTriple) { onTriple(t); setV(t.c === 0 ? "" : String(t.c)); return true; }
     const n = parseInt(raw, 10);
@@ -686,15 +753,18 @@ function NumCell({ value, onChange, onTriple, accent, disabled }) {
   };
   return (
     <input
-      className="ncell"
+      className={"ncell" + (isFormula(v) ? " formula" : "")}
       inputMode="numeric"
       value={v}
       disabled={disabled}
       style={accent ? { color: accent } : undefined}
-      title={onTriple ? "Type 2c3b for 2 cases 3 boxes · Enter moves down" : undefined}
+      title={onTriple ? "= to calculate (=12+8) · 2c3b for 2 cases 3 boxes · Enter moves down" : "Type = to calculate, e.g. =12+8"}
       onFocus={(e) => e.target.select()}
       onChange={(e) => {
-        const raw = onTriple ? e.target.value.replace(/[^0-9cbp\s-]/gi, "") : e.target.value.replace(/[^0-9-]/g, "");
+        const typed = e.target.value;
+        const raw = isFormula(typed)
+          ? typed.replace(/[^0-9=+\-*/().\s]/g, "")
+          : (onTriple ? typed.replace(/[^0-9cbp\s=+\-*/()-]/gi, "") : typed.replace(/[^0-9=+\-*/().-]/g, ""));
         setV(raw);
       }}
       onBlur={() => commit(v)}
@@ -4331,7 +4401,8 @@ export default function App() {
             {(products || []).length === 0
               ? <b>No products in {wh} yet — go to Configuration → ⬆ Upload Opening Stock to load this warehouse's sheet.</b>
               : <>Type into <b style={{ color: activeMv.color }}>{activeMv.label}</b> — columns are <b>Case · Box · Pcs</b>.
-                Closing carries to tomorrow's opening automatically. Switch movement type with the colored buttons.</>}
+                Start with <b>=</b> to add up as you count (<b>=12+8+5</b>), or type <b>2c3b</b> to fill a whole row.
+                Closing carries to tomorrow's opening automatically.</>}
           </div>
 
           <EntryCards rows={rows} move={activeMv} moves={moves} openCBP={openCBP} closingCBP={closingCBP}
@@ -4426,7 +4497,7 @@ export default function App() {
           </div>
 
           <div className="hint">
-            Enter the <b>physical count</b> as Case · Box · Pcs after counting the warehouse. Diff = Physical − System Closing
+            Enter the <b>physical count</b> as Case · Box · Pcs after counting the warehouse — start with <b>=</b> to add lots as you go (<b>=12+8+5</b>). Diff = Physical − System Closing
             (closing includes all of today's In/Out/Wholesale/Retail/Edit). Untouched rows are treated as <b>not counted</b> — use ⟲ to un-count a row.
           </div>
 
@@ -5000,6 +5071,7 @@ const CSS = `
 .ncell{width:48px;border:1px solid var(--line-2);border-radius:var(--r-xs);padding:3px;text-align:center;font-size:12px;background:var(--surf);font-variant-numeric:tabular-nums;color:var(--ink)}
 .ncell:hover{border-color:#b9c0cc}
 .ncell:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-ring)}
+.ncell.formula{color:var(--acc);font-weight:600;text-align:left;border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-ring)}
 .ncell:disabled{background:var(--surf-3);color:var(--ink-4);cursor:not-allowed;border-color:var(--line)}
 .rmkhead{text-align:left;min-width:160px}
 .rmkcell{padding:3px 6px;min-width:160px;max-width:220px}
